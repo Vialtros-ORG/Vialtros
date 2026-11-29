@@ -11,9 +11,9 @@ incluye una vista Mermaid para lectura directa en GitHub.
 ## Actores y diagrama
 
 Los tres roles de la aplicación son **Usuario** (`user`), **Conductor**
-(`driver`) y **Administrador** (`admin`). “Visitante” representa a alguien sin
-sesión para las funciones públicas; no es un rol. El perfil de pasajero
-corresponde al rol Usuario.
+(`driver`) y **Administrador** (`admin`). El perfil de pasajero corresponde al
+rol Usuario. El inicio de sesión y la recuperación de contraseña son acciones
+públicas disponibles sin autenticación; no se modela un actor visitante.
 
 - **Administrador:** gestiona usuarios, conductores, pasajeros y rutas; también
   consulta el monitoreo global.
@@ -26,7 +26,6 @@ corresponde al rol Usuario.
 
 ```mermaid
 flowchart LR
-    Visitante["Visitante"]
     Admin["Administrador"]
     Conductor["Conductor"]
     Usuario["Usuario (pasajero)"]
@@ -50,10 +49,9 @@ flowchart LR
         UC15((Registrar calificación de ruta))
     end
 
-    Visitante --- UC1
-    Visitante --- UC2
-    Visitante --- UC3
-
+    Usuario --- UC1
+    Usuario --- UC2
+    Usuario --- UC3
     Admin --- UC2
     Admin --- UC4
     Admin --- UC5
@@ -88,7 +86,7 @@ acciones, verifica que la ruta esté asignada al conductor o pasajero.
 | Caso | Actor principal | Resultado y restricción observada |
 | --- | --- | --- |
 | Iniciar sesión | Usuario, Conductor o Administrador | El frontend obtiene un par de tokens JWT en `/api/token/`; el backend devuelve el rol de la cuenta. |
-| Recuperar contraseña | Visitante sin sesión | Solicita el restablecimiento y usa el token de un solo uso recibido por el flujo de correo configurado. |
+| Recuperar contraseña | Usuario (acción pública, sin sesión) | Solicita el restablecimiento y usa el token de un solo uso recibido por el flujo de correo configurado. |
 | Administrar cuentas y perfiles | Administrador | Gestiona usuarios, conductores y pasajeros; los viewsets aplican permiso de administrador. |
 | Crear y asignar rutas | Administrador | Crea rutas y asigna o retira conductor y pasajeros mediante acciones de rutas. |
 | Monitorear rutas y vehículos | Administrador | Consulta resumen de rutas y eventos de monitoreo; el WebSocket global exige rol `admin`. |

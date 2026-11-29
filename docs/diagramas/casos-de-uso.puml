@@ -2,7 +2,6 @@
 left to right direction
 skinparam packageStyle rectangle
 
-actor Visitante
 actor Administrador
 actor Conductor
 actor "Usuario (pasajero)" as Usuario
@@ -26,9 +25,9 @@ rectangle "Sistema Vialtros" {
   usecase "Registrar calificación de ruta" as UC_Rating
 }
 
-Visitante -- UC_Public
-Visitante -- UC_Login
-Visitante -- UC_Reset
+Usuario -- UC_Public
+Usuario -- UC_Login
+Usuario -- UC_Reset
 
 Administrador -- UC_Login
 Administrador -- UC_Users
