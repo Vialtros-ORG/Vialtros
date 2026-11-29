@@ -1,0 +1,34 @@
+@startuml
+left to right direction
+skinparam componentStyle rectangle
+
+node "Equipo local" as Host {
+  node "Navegador web" as Browser
+
+  node "Docker Engine" as Docker {
+    node "Red vialtros-network" as ComposeNetwork {
+      node "Contenedor frontend\nNode serve · TCP 3000" as Frontend {
+        artifact "React build\nHTML · CSS · JS" as WebBuild
+      }
+
+      node "Contenedor backend\nDaphne · TCP 8000" as Backend {
+        artifact "Django ASGI\nREST · WebSocket" as DjangoApp
+      }
+
+      database "Contenedor db\nPostgreSQL 16 · TCP 5432" as Database
+      folder "Volumen postgres_data" as Data
+    }
+  }
+}
+
+Browser --> Frontend : HTTP · localhost:3000
+Browser --> Backend : REST y WebSocket\nlocalhost:8000
+Backend --> Database : SQL · db:5432
+Database --> Data : persiste datos
+
+note bottom of Docker
+  Compose publica 3000, 8000 y 5432 en el host.
+  Las migraciones se aplican al iniciar backend.
+  Redis, TLS y proxy inverso no están incluidos.
+end note
+@enduml

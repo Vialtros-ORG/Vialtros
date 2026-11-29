@@ -12,6 +12,11 @@ Compose es una configuración local: publica HTTP y PostgreSQL en el host, usa
 servicios gestionados. No la expongas directamente a redes no confiables ni la
 consideres una configuración de producción.
 
+El [diagrama de despliegue local](arquitectura.md#diagrama-de-despliegue-local)
+muestra los nodos, artefactos, puertos y conexiones definidos en
+`docker-compose.yml`. Los workflows de GitHub descritos abajo son alcances
+distintos: publicar el frontend en Pages no despliega la API ni PostgreSQL.
+
 ## Desarrollo manual
 
 También se pueden ejecutar Django y React por separado:
