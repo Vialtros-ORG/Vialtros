@@ -11,6 +11,7 @@ instalación; esta página organiza el detalle técnico sin repetir esos pasos.
 | [Arquitectura](arquitectura.md) | Componentes, responsabilidades, comunicación y diagramas Mermaid |
 | [Frontend](frontend.md) | Estructura, páginas, componentes y servicios React |
 | [API](api.md) | Endpoints REST, autenticación y WebSocket |
+| [Casos de uso](casos-de-uso.md) | Actores, límites funcionales y flujos principales |
 | [Modelos de datos](modelos.md) | Entidades, relaciones y persistencia |
 | [Mapas y rutas](mapas.md) | Google Maps, Google Routes, Mapbox y variables de configuración |
 
