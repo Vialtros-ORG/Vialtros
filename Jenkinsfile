@@ -6,6 +6,10 @@ pipeline {
         skipDefaultCheckout()
     }
 
+    environment {
+        BACKEND_IMAGE = "vialtros-backend-jenkins:${BUILD_NUMBER}"
+    }
+
     stages {
         stage('Checkout') {
             steps {
@@ -14,10 +18,51 @@ pipeline {
             }
         }
 
-        // Etapas previstas para tareas posteriores:
-        // - Backend CI
-        // - Frontend CI
-        // - Docker Compose integration
-        // - Quality checks
+        stage('Test - Backend') {
+            steps {
+                sh '''
+                    set -eu
+
+                    rm -rf backend/test-reports
+                    mkdir -p backend/test-reports
+
+                    docker build -t "$BACKEND_IMAGE" ./backend
+
+                    docker run --rm \
+                        -e DJANGO_SECRET_KEY="jenkins-${BUILD_TAG:-build-${BUILD_NUMBER}}" \
+                        -e HOME=/tmp \
+                        -v "$PWD/backend/test-reports:/tmp/test-reports" \
+                        --entrypoint sh "$BACKEND_IMAGE" \
+                        -c '
+                            set -eu
+                            python -m pip install --no-cache-dir --user unittest-xml-reporting==4.0.0
+                            cat > /tmp/ci_settings.py <<"PY"
+from core.settings import *
+
+TEST_RUNNER = "xmlrunner.extra.djangotestrunner.XMLTestRunner"
+TEST_OUTPUT_DIR = "/tmp/test-reports"
+TEST_OUTPUT_FILE_NAME = "junit.xml"
+PY
+                            PYTHONPATH="/tmp:${PYTHONPATH:-}" \
+                                python manage.py test \
+                                --settings=ci_settings \
+                                --noinput \
+                                --verbosity=2
+                        '
+                '''
+            }
+            post {
+                always {
+                    junit testResults: 'backend/test-reports/junit.xml', allowEmptyResults: false
+                    archiveArtifacts artifacts: 'backend/test-reports/junit.xml', fingerprint: true
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            sh 'docker image rm "$BACKEND_IMAGE" >/dev/null 2>&1 || true'
+        }
     }
 }

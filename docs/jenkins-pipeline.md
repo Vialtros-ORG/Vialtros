@@ -1,11 +1,10 @@
 # Pipeline de Jenkins
 
 El archivo [`Jenkinsfile`](../Jenkinsfile) define el pipeline de Vialtros como
-código. La tarea [#62](https://github.com/Vialtros-ORG/Vialtros/issues/62)
-establece la etapa inicial **Checkout**; las etapas de build, pruebas e
-integración quedan para tareas posteriores.
+código. El pipeline realiza el checkout del repositorio y ejecuta las pruebas
+del backend dentro de la imagen Docker del proyecto.
 
-## Etapa actual
+## Etapas actuales
 
 El pipeline usa sintaxis Declarative, solicita cualquier agente disponible con
 `agent any` y ejecuta `checkout scm` dentro de `stage('Checkout')`. La opción
@@ -13,16 +12,17 @@ El pipeline usa sintaxis Declarative, solicita cualquier agente disponible con
 antes de esa etapa. `checkout scm` toma el repositorio y la revisión asociados
 al job, en lugar de incluir una URL o credenciales en el archivo.
 
-Las futuras etapas están enumeradas como comentarios en el Jenkinsfile y aún no
-ejecutan comandos:
+Después del checkout, la etapa **Test - Backend**:
 
-1. Backend CI.
-2. Frontend CI.
-3. Integración con Docker Compose.
-4. Checks de calidad.
+1. Construye la imagen `backend`.
+2. Instala `unittest-xml-reporting` dentro del contenedor de pruebas.
+3. Ejecuta toda la suite con `python manage.py test`.
+4. Genera `backend/test-reports/junit.xml`.
+5. Publica el XML con el plugin JUnit y lo conserva como artefacto del build.
 
-La lista sigue las áreas que ya valida el [workflow de CI de GitHub Actions](ci-checks.md),
-pero esta tarea no las migra ni las duplica en Jenkins.
+El comando de pruebas conserva el código de salida de Django. Si una prueba
+falla, la etapa falla y Jenkins detiene el pipeline. La validación sigue el
+mismo comando de backend que usa el [workflow de CI de GitHub Actions](ci-checks.md).
 
 ## Configurar el job
 
@@ -37,31 +37,35 @@ Configura estos valores en Jenkins:
 | SCM | Git |
 | Repository URL | `https://github.com/Vialtros-ORG/Vialtros.git` |
 | Credentials | Ninguna si el repositorio es público; para uno privado, selecciona una credencial creada en Jenkins. |
-| Branch (job Pipeline) | `*/task/62-jenkinsfile-base-checkout` para probar esta tarea; en Multibranch, configura el descubrimiento de ramas y Pull Requests. |
+| Branch (job Pipeline) | `*/Develop` para probar la rama de integración; en Multibranch, configura el descubrimiento de ramas y Pull Requests. |
 | Script Path | `Jenkinsfile` |
-| Agent | Un agente conectado con un executor disponible. |
+| Agent | Un agente Linux/Unix conectado con un executor disponible, Git, Docker CLI y acceso al Docker Engine. |
 
-Para que Jenkins encuentre esta tarea, la rama `task/62-jenkinsfile-base-checkout`
-debe estar publicada en el remoto antes de escanearla. El trabajo local de esta
-tarea permanece en esa rama; el pipeline no requiere ejecutar ni editar
-`Develop`.
+Para que Jenkins encuentre una rama, debe estar publicada en el remoto antes de
+escanearla. El job usa la revisión seleccionada por Jenkins y no requiere
+editar `Develop`.
 
-El controlador o agente necesita Git y un plugin de SCM compatible. La
-definición Declarative requiere soporte de Pipeline Declarative. Para un job
-Multibranch que descubra ramas y Pull Requests de GitHub, configura también el
-origen GitHub correspondiente. Jenkins debe leer primero el Jenkinsfile desde
-SCM y luego ejecutar su etapa Checkout para poblar el workspace.
+El agente que ejecuta esta etapa debe ser Linux/Unix porque el Jenkinsfile usa
+`sh`, rutas `/tmp` y un bind mount. También necesita Git, Docker CLI, acceso
+al Docker Engine y un plugin de SCM compatible. La definición Declarative requiere
+soporte de Pipeline Declarative y el plugin JUnit debe estar disponible para
+publicar `backend/test-reports/junit.xml`. Para un job Multibranch que descubra
+ramas y Pull Requests de GitHub, configura también el origen GitHub
+correspondiente. Jenkins debe leer primero el Jenkinsfile desde SCM y luego
+ejecutar su etapa Checkout para poblar el workspace.
 
-## Comprobar el checkout
+## Comprobar el pipeline
 
 1. Guarda la configuración del job y ejecuta **Build Now** (o **Scan Multibranch Pipeline Now** y luego la rama).
-2. Confirma que el stage view muestra `Checkout`.
-3. En la consola, confirma que el checkout termina sin errores y muestra la revisión descargada.
+2. Confirma que el stage view muestra `Checkout` y `Test - Backend`.
+3. En la consola, confirma que la suite termina sin errores.
 4. Comprueba en el workspace que aparecen archivos como `README.md`, `docker-compose.yml` y `backend/`.
+5. Revisa en **Test Result** que Jenkins muestre las pruebas del backend y que el artefacto `backend/test-reports/junit.xml` esté disponible.
 
-La tarea se considera validada en Jenkins cuando el pipeline termina ese stage
-con éxito y el workspace contiene el código del repositorio. La instancia debe
-tener acceso de red al repositorio y permisos de lectura si es privado.
+La tarea se considera validada en Jenkins cuando el checkout y la etapa de
+pruebas terminan con éxito, el reporte aparece en **Test Result** y el artefacto
+queda disponible. La instancia debe tener acceso de red al repositorio y
+permisos de lectura si es privado.
 
 ## Referencias oficiales
 
