@@ -14,10 +14,26 @@ pipeline {
             }
         }
 
-        // Etapas previstas para tareas posteriores:
-        // - Backend CI
-        // - Frontend CI
-        // - Docker Compose integration
-        // - Quality checks
+        stage('Build') {
+            steps {
+                script {
+                    def imageTag = "${env.BUILD_NUMBER}"
+
+                    sh(label: 'Build backend', script: """
+                        if ! docker build --tag vialtros-backend:${imageTag} ./backend; then
+                            echo 'ERROR: falló el build de la imagen Docker del backend.'
+                            exit 1
+                        fi
+                    """)
+
+                    sh(label: 'Build frontend', script: """
+                        if ! docker build --tag vialtros-frontend:${imageTag} ./frontend; then
+                            echo 'ERROR: falló el build de la imagen Docker del frontend.'
+                            exit 1
+                        fi
+                    """)
+                }
+            }
+        }
     }
 }
