@@ -81,6 +81,7 @@ La tarea se considera validada en Jenkins cuando el checkout y la etapa de
 pruebas terminan con éxito, el reporte aparece en **Test Result** y el artefacto
 queda disponible. La instancia debe tener acceso de red al repositorio y
 permisos de lectura si es privado.
+
 ## Comprobar checkout y build
 
 1. Guarda la configuración del job y ejecuta **Build Now** (o **Scan Multibranch Pipeline Now** y luego la rama).
