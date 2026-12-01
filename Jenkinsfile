@@ -18,6 +18,28 @@ pipeline {
             }
         }
 
+        stage('Build') {
+            steps {
+                script {
+                    def imageTag = "${env.BUILD_NUMBER}"
+
+                    sh(label: 'Build backend', script: """
+                        if ! docker build --tag vialtros-backend:${imageTag} ./backend; then
+                            echo 'ERROR: falló el build de la imagen Docker del backend.'
+                            exit 1
+                        fi
+                    """)
+
+                    sh(label: 'Build frontend', script: """
+                        if ! docker build --tag vialtros-frontend:${imageTag} ./frontend; then
+                            echo 'ERROR: falló el build de la imagen Docker del frontend.'
+                            exit 1
+                        fi
+                    """)
+                }
+            }
+        }
+
         stage('Test - Backend') {
             steps {
                 sh '''
@@ -36,6 +58,7 @@ pipeline {
                         -c '
                             set -eu
                             python -m pip install --no-cache-dir --user unittest-xml-reporting==4.0.0
+
                             cat > /tmp/ci_settings.py <<"PY"
 from core.settings import *
 
@@ -43,6 +66,7 @@ TEST_RUNNER = "xmlrunner.extra.djangotestrunner.XMLTestRunner"
 TEST_OUTPUT_DIR = "/tmp/test-reports"
 TEST_OUTPUT_FILE_NAME = "junit.xml"
 PY
+
                             PYTHONPATH="/tmp:${PYTHONPATH:-}" \
                                 python manage.py test \
                                 --settings=ci_settings \
@@ -51,6 +75,7 @@ PY
                         '
                 '''
             }
+
             post {
                 always {
                     junit testResults: 'backend/test-reports/junit.xml', allowEmptyResults: false
