@@ -47,6 +47,9 @@ pipeline {
 
                     rm -rf backend/test-reports
                     mkdir -p backend/test-reports
+                    # El contenedor ejecuta como app y el bind mount conserva
+                    # el propietario del workspace de Jenkins.
+                    chmod 0777 backend/test-reports
 
                     docker build -t "$BACKEND_IMAGE" ./backend
 
@@ -57,6 +60,8 @@ pipeline {
                         --entrypoint sh "$BACKEND_IMAGE" \
                         -c '
                             set -eu
+                            umask 022
+                            test -w /tmp/test-reports
                             python -m pip install --no-cache-dir --user unittest-xml-reporting==4.0.0
 
                             cat > /tmp/ci_settings.py <<"PY"
@@ -78,6 +83,7 @@ PY
 
             post {
                 always {
+                    sh 'chmod 0755 backend/test-reports >/dev/null 2>&1 || true'
                     junit testResults: 'backend/test-reports/junit.xml', allowEmptyResults: false
                     archiveArtifacts artifacts: 'backend/test-reports/junit.xml', fingerprint: true
                 }

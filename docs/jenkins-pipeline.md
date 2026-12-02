@@ -3,7 +3,7 @@
 El archivo [`Jenkinsfile`](../Jenkinsfile) define el pipeline de Vialtros como
 código. El pipeline realiza el checkout del repositorio y ejecuta las pruebas
 del backend dentro de la imagen Docker del proyecto.
-código. La tarea [#62](https://github.com/Vialtros-ORG/Vialtros/issues/62)
+La tarea [#62](https://github.com/Vialtros-ORG/Vialtros/issues/62)
 establece **Checkout** y la tarea
 [#63](https://github.com/Vialtros-ORG/Vialtros/issues/63) agrega **Build**.
 
@@ -52,13 +52,7 @@ Configura estos valores en Jenkins:
 Para que Jenkins encuentre una rama, debe estar publicada en el remoto antes de
 escanearla. El job usa la revisión seleccionada por Jenkins y no requiere
 editar `Develop`.
-| Branch (job Pipeline) | `*/task/63-build-jenkins-pipeline` para probar esta tarea; en Multibranch, configura el descubrimiento de ramas y Pull Requests. |
-| Script Path | `Jenkinsfile` |
-| Agent | Un agente Linux conectado con un executor disponible, Docker CLI y acceso al daemon. |
-
-Para que Jenkins encuentre esta tarea, la rama `task/63-build-jenkins-pipeline`
-debe estar publicada en el remoto antes de escanearla. El pipeline construye
-ambas imágenes, pero no las publica en un registro.
+El pipeline construye ambas imágenes, pero no las publica en un registro.
 
 El agente que ejecuta esta etapa debe ser Linux/Unix porque el Jenkinsfile usa
 `sh`, rutas `/tmp` y un bind mount. También necesita Git, Docker CLI, acceso
