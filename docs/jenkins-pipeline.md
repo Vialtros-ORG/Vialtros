@@ -1,11 +1,8 @@
 # Pipeline de Jenkins
 
 El archivo [`Jenkinsfile`](../Jenkinsfile) define el pipeline de Vialtros como
-código. El pipeline realiza el checkout del repositorio y ejecuta las pruebas
-del backend dentro de la imagen Docker del proyecto.
-La tarea [#62](https://github.com/Vialtros-ORG/Vialtros/issues/62)
-establece **Checkout** y la tarea
-[#63](https://github.com/Vialtros-ORG/Vialtros/issues/63) agrega **Build**.
+código. El pipeline realiza el checkout del repositorio y construye las
+imágenes Docker del backend y del frontend.
 
 ## Etapas actuales
 
@@ -14,9 +11,22 @@ El pipeline usa sintaxis Declarative, solicita cualquier agente disponible con
 `skipDefaultCheckout()` evita que Jenkins haga también el checkout automático
 antes de esa etapa. `checkout scm` toma el repositorio y la revisión asociados
 al job, en lugar de incluir una URL o credenciales en el archivo. `Build`
-construye las imágenes `vialtros-backend:<BUILD_NUMBER>` y
-`vialtros-frontend:<BUILD_NUMBER>` con sus Dockerfiles. Si un `docker build`
-falla, Jenkins imprime el nombre de la imagen y marca el pipeline como fallido.
+construye las imágenes `vialtros-backend:<tag>` y
+`vialtros-frontend:<tag>` con sus Dockerfiles. El tag usa los primeros 12
+caracteres de `GIT_COMMIT` y usa `BUILD_NUMBER` como respaldo cuando el job no
+expone la revisión. Así, una revisión siempre produce el mismo tag.
+
+El registro y el namespace se leen de `DOCKER_REGISTRY` y
+`DOCKER_IMAGE_NAMESPACE`, variables configuradas en el job de Jenkins. Si
+también se define `DOCKER_CREDENTIALS_ID`, el pipeline obtiene la credencial
+Username/Password desde Jenkins, inicia sesión solo durante el build y cierra
+la sesión en un bloque `finally`. Los valores sensibles nunca están escritos
+en el Jenkinsfile. Si no se configuran esas variables, las imágenes se crean
+con nombres locales (`vialtros-backend:<tag>` y `vialtros-frontend:<tag>`).
+
+Si solo se configura una de las variables de autenticación, el pipeline falla
+con un mensaje de configuración antes de construir. Si un `docker build`
+falla, Jenkins conserva el código de salida y marca el pipeline como fallido.
 
 Después del checkout, la etapa **Test - Backend**:
 
@@ -45,7 +55,7 @@ Configura estos valores en Jenkins:
 | SCM | Git |
 | Repository URL | `https://github.com/Vialtros-ORG/Vialtros.git` |
 | Credentials | Ninguna si el repositorio es público; para uno privado, selecciona una credencial creada en Jenkins. |
-| Branch (job Pipeline) | `*/Develop` para probar la rama de integración; en Multibranch, configura el descubrimiento de ramas y Pull Requests. |
+| Branch (job Pipeline) | `*/feat/automatización-docker` para probar esta tarea; en Multibranch, configura el descubrimiento de ramas y Pull Requests. |
 | Script Path | `Jenkinsfile` |
 | Agent | Un agente Linux/Unix conectado con un executor disponible, Git, Docker CLI y acceso al Docker Engine. |
 
@@ -54,22 +64,21 @@ escanearla. El job usa la revisión seleccionada por Jenkins y no requiere
 editar `Develop`.
 El pipeline construye ambas imágenes, pero no las publica en un registro.
 
-El agente que ejecuta esta etapa debe ser Linux/Unix porque el Jenkinsfile usa
-`sh`, rutas `/tmp` y un bind mount. También necesita Git, Docker CLI, acceso
-al Docker Engine y un plugin de SCM compatible. La definición Declarative requiere
-soporte de Pipeline Declarative y el plugin JUnit debe estar disponible para
-publicar `backend/test-reports/junit.xml`. Para un job Multibranch que descubra
-ramas y Pull Requests de GitHub, configura también el origen GitHub
-correspondiente. Jenkins debe leer primero el Jenkinsfile desde SCM y luego
-ejecutar su etapa Checkout para poblar el workspace.
+Para autenticación contra un registro, define en la configuración del job:
 
-## Comprobar el pipeline
+| Variable | Valor |
+| --- | --- |
+| `DOCKER_REGISTRY` | Host del registro, por ejemplo `docker.io` |
+| `DOCKER_IMAGE_NAMESPACE` | Namespace o usuario que prefija las imágenes; puede quedar vacío para builds locales |
+| `DOCKER_CREDENTIALS_ID` | ID de una credencial Jenkins de tipo Username with password |
 
-1. Guarda la configuración del job y ejecuta **Build Now** (o **Scan Multibranch Pipeline Now** y luego la rama).
-2. Confirma que el stage view muestra `Checkout` y `Test - Backend`.
-3. En la consola, confirma que la suite termina sin errores.
-4. Comprueba en el workspace que aparecen archivos como `README.md`, `docker-compose.yml` y `backend/`.
-5. Revisa en **Test Result** que Jenkins muestre las pruebas del backend y que el artefacto `backend/test-reports/junit.xml` esté disponible.
+Las dos primeras variables son opcionales. `DOCKER_CREDENTIALS_ID` solo se usa
+cuando también existe `DOCKER_REGISTRY`; nunca se incluye la contraseña en el
+repositorio ni en los argumentos del comando `docker build`.
+
+Para que Jenkins encuentre esta tarea, la rama debe estar publicada en el
+remoto antes de escanearla. El pipeline construye ambas imágenes, pero no las
+publica en un registro.
 
 La tarea se considera validada en Jenkins cuando el checkout y la etapa de
 pruebas terminan con éxito, el reporte aparece en **Test Result** y el artefacto
@@ -80,8 +89,9 @@ permisos de lectura si es privado.
 
 1. Guarda la configuración del job y ejecuta **Build Now** (o **Scan Multibranch Pipeline Now** y luego la rama).
 2. Confirma que el stage view muestra `Checkout` y `Build`.
-3. En la consola, confirma que ambos builds terminan y producen las imágenes con la etiqueta de la ejecución.
-4. Para revisar el manejo de errores, provoca un fallo de build en una rama de prueba y confirma que Jenkins identifica la imagen y marca el pipeline como fallido.
+3. En la consola, confirma que ambos builds terminan y producen las imágenes con el tag del commit.
+4. Si configuraste el registro, confirma que el login aparece enmascarado y que el logout se ejecuta al terminar.
+5. Para revisar el manejo de errores, provoca un fallo de build en una rama de prueba y confirma que Jenkins marca el pipeline como fallido.
 
 La tarea se considera validada en Jenkins cuando ambos builds terminan con
 éxito. El agente también necesita acceso de red al repositorio y a los registros

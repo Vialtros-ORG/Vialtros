@@ -21,21 +21,68 @@ pipeline {
         stage('Build') {
             steps {
                 script {
-                    def imageTag = "${env.BUILD_NUMBER}"
+                    def sourceRevision = env.GIT_COMMIT ?: env.BUILD_NUMBER ?: 'local'
+                    def imageTag = sourceRevision
+                        .replaceAll('[^A-Za-z0-9_.-]', '-')
+                        .take(12)
+                    def registry = (env.DOCKER_REGISTRY ?: '').trim().replaceAll('/+$', '')
+                    def namespace = (env.DOCKER_IMAGE_NAMESPACE ?: '').trim().replaceAll('/+$', '')
+                    def imagePrefix = [registry, namespace].findAll { it }.join('/')
+                    def backendImage = "${imagePrefix ? imagePrefix + '/' : ''}vialtros-backend:${imageTag}"
+                    def frontendImage = "${imagePrefix ? imagePrefix + '/' : ''}vialtros-frontend:${imageTag}"
 
-                    sh(label: 'Build backend', script: """
-                        if ! docker build --tag vialtros-backend:${imageTag} ./backend; then
-                            echo 'ERROR: falló el build de la imagen Docker del backend.'
-                            exit 1
-                        fi
-                    """)
+                    def buildImages = {
+                        withEnv([
+                            "BACKEND_IMAGE=${backendImage}",
+                            "FRONTEND_IMAGE=${frontendImage}"
+                        ]) {
+                            sh(
+                                label: 'Build backend',
+                                script: 'docker build --tag "$BACKEND_IMAGE" ./backend'
+                            )
+                            sh(
+                                label: 'Build frontend',
+                                script: 'docker build --tag "$FRONTEND_IMAGE" ./frontend'
+                            )
+                        }
+                    }
 
-                    sh(label: 'Build frontend', script: """
-                        if ! docker build --tag vialtros-frontend:${imageTag} ./frontend; then
-                            echo 'ERROR: falló el build de la imagen Docker del frontend.'
-                            exit 1
-                        fi
-                    """)
+                    def credentialsId = (env.DOCKER_CREDENTIALS_ID ?: '').trim()
+                    if (credentialsId && registry) {
+                        withCredentials([
+                            usernamePassword(
+                                credentialsId: credentialsId,
+                                usernameVariable: 'DOCKER_USERNAME',
+                                passwordVariable: 'DOCKER_PASSWORD'
+                            )
+                        ]) {
+                            try {
+                                sh(
+                                    label: 'Authenticate Docker registry',
+                                    script: '''
+                                        set +x
+                                        printf '%s' "$DOCKER_PASSWORD" | \
+                                            docker login "$DOCKER_REGISTRY" \
+                                            --username "$DOCKER_USERNAME" \
+                                            --password-stdin
+                                    '''.stripIndent()
+                                )
+                                buildImages()
+                            } finally {
+                                sh(
+                                    label: 'Logout from Docker registry',
+                                    script: 'docker logout "$DOCKER_REGISTRY" >/dev/null 2>&1 || true'
+                                )
+                            }
+                        }
+                    } else if (credentialsId || registry) {
+                        error(
+                            'Configura DOCKER_CREDENTIALS_ID y DOCKER_REGISTRY juntos ' +
+                            'para autenticar el registro Docker.'
+                        )
+                    } else {
+                        buildImages()
+                    }
                 }
             }
         }
