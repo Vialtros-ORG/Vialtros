@@ -28,6 +28,17 @@ Si solo se configura una de las variables de autenticación, el pipeline falla
 con un mensaje de configuración antes de construir. Si un `docker build`
 falla, Jenkins conserva el código de salida y marca el pipeline como fallido.
 
+Después del checkout, la etapa **Test - Backend**:
+
+1. Construye la imagen `backend`.
+2. Instala `unittest-xml-reporting` dentro del contenedor de pruebas.
+3. Ejecuta toda la suite con `python manage.py test`.
+4. Genera `backend/test-reports/junit.xml`.
+5. Publica el XML con el plugin JUnit y lo conserva como artefacto del build.
+
+El comando de pruebas conserva el código de salida de Django. Si una prueba
+falla, la etapa falla y Jenkins detiene el pipeline. La validación sigue el
+mismo comando de backend que usa el [workflow de CI de GitHub Actions](ci-checks.md).
 El agente necesita Git, Docker CLI y acceso a un daemon Docker. Python, Node y
 las dependencias se instalan dentro de las imágenes durante el build.
 
@@ -46,7 +57,12 @@ Configura estos valores en Jenkins:
 | Credentials | Ninguna si el repositorio es público; para uno privado, selecciona una credencial creada en Jenkins. |
 | Branch (job Pipeline) | `*/feat/automatización-docker` para probar esta tarea; en Multibranch, configura el descubrimiento de ramas y Pull Requests. |
 | Script Path | `Jenkinsfile` |
-| Agent | Un agente Linux conectado con un executor disponible, Docker CLI y acceso al daemon. |
+| Agent | Un agente Linux/Unix conectado con un executor disponible, Git, Docker CLI y acceso al Docker Engine. |
+
+Para que Jenkins encuentre una rama, debe estar publicada en el remoto antes de
+escanearla. El job usa la revisión seleccionada por Jenkins y no requiere
+editar `Develop`.
+El pipeline construye ambas imágenes, pero no las publica en un registro.
 
 Para autenticación contra un registro, define en la configuración del job:
 
@@ -64,11 +80,10 @@ Para que Jenkins encuentre esta tarea, la rama debe estar publicada en el
 remoto antes de escanearla. El pipeline construye ambas imágenes, pero no las
 publica en un registro.
 
-El controlador o agente necesita Git y un plugin de SCM compatible. La
-definición Declarative requiere soporte de Pipeline Declarative. Para un job
-Multibranch que descubra ramas y Pull Requests de GitHub, configura también el
-origen GitHub correspondiente. Jenkins debe leer primero el Jenkinsfile desde
-SCM y luego ejecutar su etapa Checkout para poblar el workspace.
+La tarea se considera validada en Jenkins cuando el checkout y la etapa de
+pruebas terminan con éxito, el reporte aparece en **Test Result** y el artefacto
+queda disponible. La instancia debe tener acceso de red al repositorio y
+permisos de lectura si es privado.
 
 ## Comprobar checkout y build
 
