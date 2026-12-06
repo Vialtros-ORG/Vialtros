@@ -95,6 +95,17 @@ instalación por el Compose del repositorio, comprueba el volumen persistente y
 respalda `/var/jenkins_home`; no levantes un segundo contenedor usando el mismo
 puerto o el mismo volumen sin planificar la migración.
 
+Para aprovisionar una VM Ubuntu 24.04 con estos archivos, clona el repositorio,
+entra a su raíz y ejecuta:
+
+```bash
+sudo ./infra/jenkins/bootstrap-ubuntu.sh
+```
+
+El script instala Docker Engine y Compose en el host, construye la imagen de
+Jenkins y levanta el servicio. Mantén el acceso a la interfaz por el túnel SSH
+documentado arriba.
+
 ## Conexión con GitHub y pipeline
 
 El repositorio `Vialtros-ORG/Vialtros` es público, de modo que clonar por HTTPS
@@ -122,14 +133,16 @@ Para ejecutar el `Jenkinsfile` del repositorio como job de CI, usa **Pipeline**
 | SCM | Git |
 | Repository URL | `https://github.com/Vialtros-ORG/Vialtros.git` |
 | Credentials | `github-creds` en el job de verificación actual; el repositorio es público y permite checkout HTTPS sin credenciales |
-| Branch specifier | La rama publicada que se quiera validar; después `*/Develop` |
+| Branch specifier | `*/task/58-servidor-cloud-jenkins` para esta PR |
 | Script Path | `Jenkinsfile` |
 | Poll SCM | `H/5 * * * *` mientras no exista un webhook entrante seguro |
 
-La rama `task/58-servidor-cloud-jenkins` sigue local y no puede seleccionarse
-desde Jenkins hasta que se publique. Si el repositorio se vuelve privado, usa
-una credencial de lectura limitada, guardada en Jenkins Credentials. No
-almacenes tokens, contraseñas ni claves en el repositorio.
+La rama `task/58-servidor-cloud-jenkins` ya está publicada en GitHub para esta
+PR. Jenkins requiere que la rama exista en el remoto y que el especificador use
+el patrón `*/<nombre-de-rama>`; después de integrar los cambios, cambia a
+`*/Develop`. Si el repositorio se vuelve privado, usa una credencial de lectura
+limitada, guardada en Jenkins Credentials. No almacenes tokens, contraseñas ni
+claves en el repositorio.
 
 ## Evidencias y estado de aceptación
 
