@@ -3,8 +3,6 @@
 El archivo [`Jenkinsfile`](../Jenkinsfile) define el pipeline de Vialtros como
 código. El agente Linux necesita Git, Docker CLI, Docker Compose v2.17 o
 posterior y acceso al mismo Docker Engine donde corre la aplicación.
-código. El pipeline realiza el checkout del repositorio y construye las
-imágenes Docker del backend y del frontend.
 El aprovisionamiento y acceso seguro del controlador están en la guía del
 [servidor cloud para Jenkins](jenkins-servidor-cloud.md).
 
@@ -14,8 +12,8 @@ El pipeline usa sintaxis Declarative, solicita cualquier agente disponible con
 `agent any` y ejecuta `checkout scm` dentro de `stage('Checkout')`. La opción
 `skipDefaultCheckout()` evita que Jenkins haga también el checkout automático
 antes de esa etapa. `checkout scm` toma el repositorio y la revisión asociados
-al job, en lugar de incluir una URL o credenciales en el archivo. `Build`
-construye las imágenes `vialtros-backend:<tag>` y
+al job, en lugar de incluir una URL o credenciales en el archivo. `Docker
+Build` construye las imágenes `vialtros-backend:<tag>` y
 `vialtros-frontend:<tag>` con sus Dockerfiles. El tag usa los primeros 12
 caracteres de `GIT_COMMIT` y usa `BUILD_NUMBER` como respaldo cuando el job no
 expone la revisión. Así, una revisión siempre produce el mismo tag.
@@ -32,11 +30,12 @@ Si solo se configura una de las variables de autenticación, el pipeline falla
 con un mensaje de configuración antes de construir. Si un `docker build`
 falla, Jenkins conserva el código de salida y marca el pipeline como fallido.
 
-Después del checkout, la etapa **Test - Backend**:
+Después de Build, la etapa **Test - Backend**:
 
-1. Construye la imagen `backend`.
-2. Instala `unittest-xml-reporting` dentro del contenedor de pruebas.
-3. Ejecuta toda la suite con `python manage.py test`.
+1. Monta `backend/` en un contenedor `python:3.14-slim` con el mismo usuario
+   que Jenkins.
+2. Instala `requirements.lock` y `unittest-xml-reporting`.
+3. Ejecuta toda la suite con `python manage.py test` (30 pruebas).
 4. Genera `backend/test-reports/junit.xml`.
 5. Publica el XML con el plugin JUnit y lo conserva como artefacto del build.
 
@@ -59,7 +58,7 @@ Configura estos valores en Jenkins:
 | SCM | Git |
 | Repository URL | `https://github.com/Vialtros-ORG/Vialtros.git` |
 | Credentials | Ninguna si el repositorio es público; para uno privado, selecciona una credencial creada en Jenkins. |
-| Branch (job Pipeline) | `*/feat/automatización-docker` para probar esta tarea; en Multibranch, configura el descubrimiento de ramas y Pull Requests. |
+| Branch (job Pipeline) | `*/Develop`. En Multibranch, agrega el filtro por nombre `Develop`; Delivery depende de que Jenkins reconozca el nombre de la rama. |
 | Script Path | `Jenkinsfile` |
 | Agent | Un agente Linux/Unix conectado con un executor disponible, Git, Docker CLI y acceso al Docker Engine. |
 
@@ -82,21 +81,27 @@ repositorio ni en los argumentos del comando `docker build`.
 
 ## Etapas
 
-1. **Checkout** obtiene la revisión seleccionada por el job.
-2. **Build** construye backend y frontend con el tag de 12 caracteres del
-   commit. Si el job usa un registro, `DOCKER_REGISTRY`,
-   `DOCKER_IMAGE_NAMESPACE` y `DOCKER_CREDENTIALS_ID` permiten iniciar sesión
-   solo durante la construcción.
-3. **Test - Backend** ejecuta `python manage.py test` sobre la imagen backend
-   construida en el mismo pipeline y publica `backend/test-reports/junit.xml`.
-4. **Delivery** se ejecuta automáticamente si las etapas anteriores pasan y
+1. **Checkout** obtiene la revisión seleccionada por el job y toma su
+   `GIT_COMMIT` para etiquetar las imágenes.
+2. **Build** construye la aplicación: compila todo el código Python del
+   backend (`python -m compileall`) y ejecuta `npm ci` y `npm run build` del
+   frontend mediante la etapa `build` de su Dockerfile.
+3. **Test - Backend** instala `requirements.lock` en un contenedor
+   `python:3.14-slim`, ejecuta `python manage.py test` y publica
+   `backend/test-reports/junit.xml` con el plugin JUnit.
+4. **Docker Build** construye las imágenes `vialtros-backend:<tag>` y
+   `vialtros-frontend:<tag>` con el tag de 12 caracteres del commit. El
+   frontend reutiliza desde la caché las capas compiladas en Build. Si el job
+   usa un registro, `DOCKER_REGISTRY`, `DOCKER_IMAGE_NAMESPACE` y
+   `DOCKER_CREDENTIALS_ID` permiten iniciar sesión solo durante esta etapa.
+5. **Delivery** se ejecuta automáticamente si las etapas anteriores pasan y
    la revisión pertenece a `Develop`. Ejecuta `docker compose up -d` con los
    dos tags de esa revisión, espera a que los servicios estén saludables y
    registra los IDs anteriores y actuales junto con `docker compose ps` en la
    consola del build.
 
-Si Build o Test falla, Jenkins no llega a Delivery. Las ramas de tarea y los
-Pull Requests no despliegan la aplicación.
+Si Build, Test o Docker Build fallan, Jenkins no llega a Delivery. Las ramas
+de tarea y los Pull Requests no despliegan la aplicación.
 
 ## Configuración necesaria en Jenkins
 
@@ -153,8 +158,8 @@ retención antes de que el almacenamiento del VPS se agote; no se ejecuta un
 
 ## Validar la ejecución
 
-En Jenkins, el stage view debe mostrar `Checkout`, `Build`, `Test - Backend` y
-`Delivery` para una ejecución de `Develop`. La consola de `Delivery` debe
+En Jenkins, el stage view debe mostrar `Checkout`, `Build`, `Test - Backend`,
+`Docker Build` y `Delivery` para una ejecución de `Develop`. La consola de `Delivery` debe
 mostrar los tags, IDs anterior y actual, `docker compose ps` con los tres
 servicios saludables y el mensaje `Delivery completado`. Para una rama de
 tarea, `Delivery` debe aparecer como omitido.

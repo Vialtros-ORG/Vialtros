@@ -38,36 +38,121 @@ pipeline {
                     def registry = (env.DOCKER_REGISTRY ?: '').trim().replaceAll('/+$', '')
                     def namespace = (env.DOCKER_IMAGE_NAMESPACE ?: '').trim().replaceAll('/+$', '')
                     def imagePrefix = [registry, namespace].findAll { it }.join('/')
-                    def backendImage = "${imagePrefix ? imagePrefix + '/' : ''}vialtros-backend:${imageTag}"
-                    def frontendImage = "${imagePrefix ? imagePrefix + '/' : ''}vialtros-frontend:${imageTag}"
 
-                    // Build, test and delivery deben compartir exactamente los mismos artefactos.
-                    env.BACKEND_IMAGE = backendImage
-                    env.FRONTEND_IMAGE = frontendImage
+                    // Test, Docker Build y Delivery comparten exactamente los mismos nombres de imagen.
+                    env.BACKEND_IMAGE = "${imagePrefix ? imagePrefix + '/' : ''}vialtros-backend:${imageTag}"
+                    env.FRONTEND_IMAGE = "${imagePrefix ? imagePrefix + '/' : ''}vialtros-frontend:${imageTag}"
+                }
+
+                // Backend: verifica que todo el código Python compile.
+                sh(
+                    label: 'Build backend (compilar Python)',
+                    script: '''
+                        set -eu
+                        docker run --rm \
+                            -v "$PWD/backend:/src:ro" \
+                            -e PYTHONPYCACHEPREFIX=/tmp/pycache \
+                            python:3.14-slim \
+                            python -m compileall -q /src
+                    '''.stripIndent()
+                )
+
+                // Frontend: npm ci + npm run build (etapa "build" del Dockerfile).
+                // Docker Build reutiliza estas capas desde la caché.
+                sh(
+                    label: 'Build frontend (npm run build)',
+                    script: '''
+                        set -eu
+                        docker build --target build \
+                            --build-arg "REACT_APP_API_URL=${REACT_APP_API_URL:-http://localhost:8000/api}" \
+                            --build-arg "REACT_APP_WS_URL=${REACT_APP_WS_URL:-ws://localhost:8000/ws}" \
+                            --build-arg "REACT_APP_GOOGLE_MAPS_API_KEY=${REACT_APP_GOOGLE_MAPS_API_KEY:-}" \
+                            --build-arg "REACT_APP_GOOGLE_MAPS_MAP_ID=${REACT_APP_GOOGLE_MAPS_MAP_ID:-}" \
+                            --build-arg "REACT_APP_GOOGLE_ROUTES_API_KEY=${REACT_APP_GOOGLE_ROUTES_API_KEY:-}" \
+                            --build-arg "REACT_APP_MAPBOX_TOKEN=${REACT_APP_MAPBOX_TOKEN:-}" \
+                            ./frontend
+                    '''.stripIndent()
+                )
+            }
+        }
+
+        stage('Test - Backend') {
+            steps {
+                sh '''
+                    set -eu
+
+                    rm -rf backend/test-reports
+                    mkdir -p backend/test-reports
+
+                    # Corre con el mismo usuario que Jenkins para que los archivos
+                    # generados en el workspace se puedan limpiar en el siguiente build.
+                    docker run --rm \
+                        --user "$(id -u):$(id -g)" \
+                        -e HOME=/tmp \
+                        -e PYTHONDONTWRITEBYTECODE=1 \
+                        -e DJANGO_SECRET_KEY="jenkins-${BUILD_TAG:-build-${BUILD_NUMBER}}" \
+                        -v "$PWD/backend:/app" \
+                        -w /app \
+                        python:3.14-slim \
+                        sh -c '
+                            set -eu
+                            python -m pip install --quiet --no-cache-dir --user \
+                                --require-hashes --only-binary=:all: -r requirements.lock
+                            python -m pip install --quiet --no-cache-dir --user \
+                                unittest-xml-reporting==4.0.0
+
+                            cat > /tmp/ci_settings.py <<"PY"
+from core.settings import *
+
+TEST_RUNNER = "xmlrunner.extra.djangotestrunner.XMLTestRunner"
+TEST_OUTPUT_DIR = "/app/test-reports"
+TEST_OUTPUT_FILE_NAME = "junit.xml"
+PY
+
+                            PYTHONPATH="/tmp:${PYTHONPATH:-}" \
+                                python manage.py test \
+                                --settings=ci_settings \
+                                --noinput \
+                                --verbosity=2
+                        '
+                '''
+            }
+
+            post {
+                always {
+                    junit testResults: 'backend/test-reports/junit.xml', allowEmptyResults: false
+                    archiveArtifacts artifacts: 'backend/test-reports/junit.xml', fingerprint: true
+                }
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                script {
+                    def registry = (env.DOCKER_REGISTRY ?: '').trim().replaceAll('/+$', '')
 
                     def buildImages = {
-                        withEnv([
-                            "BACKEND_IMAGE=${backendImage}",
-                            "FRONTEND_IMAGE=${frontendImage}"
-                        ]) {
-                            sh(
-                                label: 'Build backend',
-                                script: 'docker build --tag "$BACKEND_IMAGE" ./backend'
-                            )
-                            sh(
-                                label: 'Build frontend',
-                                script: '''
-                                    docker build \
-                                        --build-arg "REACT_APP_API_URL=${REACT_APP_API_URL:-http://localhost:8000/api}" \
-                                        --build-arg "REACT_APP_WS_URL=${REACT_APP_WS_URL:-ws://localhost:8000/ws}" \
-                                        --build-arg "REACT_APP_GOOGLE_MAPS_API_KEY=${REACT_APP_GOOGLE_MAPS_API_KEY:-}" \
-                                        --build-arg "REACT_APP_GOOGLE_MAPS_MAP_ID=${REACT_APP_GOOGLE_MAPS_MAP_ID:-}" \
-                                        --build-arg "REACT_APP_GOOGLE_ROUTES_API_KEY=${REACT_APP_GOOGLE_ROUTES_API_KEY:-}" \
-                                        --build-arg "REACT_APP_MAPBOX_TOKEN=${REACT_APP_MAPBOX_TOKEN:-}" \
-                                        --tag "$FRONTEND_IMAGE" ./frontend
-                                '''.stripIndent()
-                            )
-                        }
+                        sh(
+                            label: 'Docker build backend',
+                            script: 'docker build --tag "$BACKEND_IMAGE" ./backend'
+                        )
+                        sh(
+                            label: 'Docker build frontend',
+                            script: '''
+                                docker build \
+                                    --build-arg "REACT_APP_API_URL=${REACT_APP_API_URL:-http://localhost:8000/api}" \
+                                    --build-arg "REACT_APP_WS_URL=${REACT_APP_WS_URL:-ws://localhost:8000/ws}" \
+                                    --build-arg "REACT_APP_GOOGLE_MAPS_API_KEY=${REACT_APP_GOOGLE_MAPS_API_KEY:-}" \
+                                    --build-arg "REACT_APP_GOOGLE_MAPS_MAP_ID=${REACT_APP_GOOGLE_MAPS_MAP_ID:-}" \
+                                    --build-arg "REACT_APP_GOOGLE_ROUTES_API_KEY=${REACT_APP_GOOGLE_ROUTES_API_KEY:-}" \
+                                    --build-arg "REACT_APP_MAPBOX_TOKEN=${REACT_APP_MAPBOX_TOKEN:-}" \
+                                    --tag "$FRONTEND_IMAGE" ./frontend
+                            '''.stripIndent()
+                        )
+                        sh(
+                            label: 'Imágenes generadas',
+                            script: 'docker image ls --format "{{.Repository}}:{{.Tag}}  {{.Size}}" | grep -F -e "$BACKEND_IMAGE" -e "$FRONTEND_IMAGE" || true'
+                        )
                     }
 
                     def credentialsId = (env.DOCKER_CREDENTIALS_ID ?: '').trim()
@@ -106,54 +191,6 @@ pipeline {
                     } else {
                         buildImages()
                     }
-                }
-            }
-        }
-
-        stage('Test - Backend') {
-            steps {
-                sh '''
-                    set -eu
-
-                    rm -rf backend/test-reports
-                    mkdir -p backend/test-reports
-                    # El contenedor ejecuta como app y el bind mount conserva
-                    # el propietario del workspace de Jenkins.
-                    chmod 0777 backend/test-reports
-
-                    docker run --rm \
-                        -e DJANGO_SECRET_KEY="jenkins-${BUILD_TAG:-build-${BUILD_NUMBER}}" \
-                        -e HOME=/tmp \
-                        -v "$PWD/backend/test-reports:/tmp/test-reports" \
-                        --entrypoint sh "$BACKEND_IMAGE" \
-                        -c '
-                            set -eu
-                            umask 022
-                            test -w /tmp/test-reports
-                            python -m pip install --no-cache-dir --user unittest-xml-reporting==4.0.0
-
-                            cat > /tmp/ci_settings.py <<"PY"
-from core.settings import *
-
-TEST_RUNNER = "xmlrunner.extra.djangotestrunner.XMLTestRunner"
-TEST_OUTPUT_DIR = "/tmp/test-reports"
-TEST_OUTPUT_FILE_NAME = "junit.xml"
-PY
-
-                            PYTHONPATH="/tmp:${PYTHONPATH:-}" \
-                                python manage.py test \
-                                --settings=ci_settings \
-                                --noinput \
-                                --verbosity=2
-                        '
-                '''
-            }
-
-            post {
-                always {
-                    sh 'chmod 0755 backend/test-reports >/dev/null 2>&1 || true'
-                    junit testResults: 'backend/test-reports/junit.xml', allowEmptyResults: false
-                    archiveArtifacts artifacts: 'backend/test-reports/junit.xml', fingerprint: true
                 }
             }
         }
