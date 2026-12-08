@@ -25,6 +25,8 @@ instalación; esta página organiza el detalle técnico sin repetir esos pasos.
 | [Docker del backend](docker-backend.md) | Imagen, entrypoint, migraciones y comprobaciones |
 | [Checks de CI](ci-checks.md) | Workflows y validaciones automáticas |
 | [Pipeline de Jenkins](jenkins-pipeline.md) | Jenkinsfile, Build/Test, configuración y delivery automático en Develop |
+| [Pipeline de Jenkins](jenkins-pipeline.md) | Jenkinsfile, configuración del job y validación del checkout |
+| [Servidor cloud para Jenkins](jenkins-servidor-cloud.md) | Selección de proveedor, red segura, instalación y conexión con GitHub |
 | [SonarQube](sonarqube.md) | Configuración e integración de análisis estático |
 
 ## Contribuir
