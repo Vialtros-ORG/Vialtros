@@ -2,7 +2,6 @@
 services:
   db:
     image: postgres:16-alpine
-    container_name: vialtros-postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
@@ -10,7 +9,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
 
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${VIALTROS_DB_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -26,7 +25,10 @@ services:
     pull_policy: never
     build:
       context: ./backend
-    container_name: vialtros-backend
+      labels:
+        org.opencontainers.image.revision: ${GIT_COMMIT:-local}
+        org.opencontainers.image.source: https://github.com/Vialtros-ORG/Vialtros
+        org.opencontainers.image.title: Vialtros backend
     restart: unless-stopped
     environment:
       DB_ENGINE: django.db.backends.postgresql
@@ -40,11 +42,18 @@ services:
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
       DJANGO_DEBUG: ${DJANGO_DEBUG}
       DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS}
+      DJANGO_SECURE_SSL_REDIRECT: ${DJANGO_SECURE_SSL_REDIRECT:-False}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+      EMAIL_HOST: ${EMAIL_HOST:-smtp.gmail.com}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+      TRACKING_INGEST_TOKEN: ${TRACKING_INGEST_TOKEN:-}
+      REDIS_URL: ${REDIS_URL:-}
 
     ports:
-      - "8000:8000"
+      - "127.0.0.1:${VIALTROS_BACKEND_PORT:-8000}:8000"
     depends_on:
       db:
         condition: service_healthy
@@ -66,6 +75,10 @@ services:
     pull_policy: never
     build:
       context: ./frontend
+      labels:
+        org.opencontainers.image.revision: ${GIT_COMMIT:-local}
+        org.opencontainers.image.source: https://github.com/Vialtros-ORG/Vialtros
+        org.opencontainers.image.title: Vialtros frontend
       args:
         REACT_APP_API_URL: ${REACT_APP_API_URL:-http://localhost:8000/api}
         REACT_APP_WS_URL: ${REACT_APP_WS_URL:-ws://localhost:8000/ws}
@@ -73,10 +86,9 @@ services:
         REACT_APP_GOOGLE_MAPS_MAP_ID: ${REACT_APP_GOOGLE_MAPS_MAP_ID:-}
         REACT_APP_GOOGLE_ROUTES_API_KEY: ${REACT_APP_GOOGLE_ROUTES_API_KEY:-}
         REACT_APP_MAPBOX_TOKEN: ${REACT_APP_MAPBOX_TOKEN:-}
-    container_name: vialtros-frontend
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "127.0.0.1:${VIALTROS_FRONTEND_PORT:-3000}:3000"
     depends_on:
       backend:
         condition: service_healthy

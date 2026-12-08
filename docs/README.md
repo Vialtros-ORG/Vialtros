@@ -22,10 +22,10 @@ instalación; esta página organiza el detalle técnico sin repetir esos pasos.
 | [Docker Compose](docker-compose.md) | Servicios, puertos, variables y comandos de operación |
 | [Variables de entorno](variables-entorno.md) | Configuración de Compose y desarrollo sin Docker |
 | [Despliegue](despliegue.md) | Modos soportados y workflows disponibles |
+| [Despliegue VPS](despliegue-vps.md) | DNS, HTTPS, Nginx, entornos y primera ejecución en Hostinger |
 | [Docker del backend](docker-backend.md) | Imagen, entrypoint, migraciones y comprobaciones |
 | [Checks de CI](ci-checks.md) | Workflows y validaciones automáticas |
-| [Pipeline de Jenkins](jenkins-pipeline.md) | Jenkinsfile, Build/Test, configuración y delivery automático en Develop |
-| [Pipeline de Jenkins](jenkins-pipeline.md) | Jenkinsfile, configuración del job y validación del checkout |
+| [Pipeline de Jenkins](jenkins-pipeline.md) | Jenkinsfile, credenciales y delivery automático en Develop/master |
 | [Servidor cloud para Jenkins](jenkins-servidor-cloud.md) | Selección de proveedor, red segura, instalación y conexión con GitHub |
 | [SonarQube](sonarqube.md) | Configuración e integración de análisis estático |
 

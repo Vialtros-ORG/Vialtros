@@ -2,102 +2,137 @@ pipeline {
     agent any
 
     options {
-        // El checkout se declara como una etapa explícita más abajo.
         skipDefaultCheckout()
+        disableConcurrentBuilds()
     }
 
     environment {
         BACKEND_IMAGE = ''
         FRONTEND_IMAGE = ''
-        COMPOSE_PROJECT_NAME = 'vialtros'
+        COMPOSE_PROJECT_NAME = ''
+        DEPLOY_ENV = ''
+        DEPLOY_CREDENTIALS_ID = ''
     }
 
     stages {
         stage('Checkout') {
             steps {
-                // Usa el repositorio y la revisión configurados en el job.
                 checkout scm
+            }
+        }
+
+        stage('Configure target') {
+            steps {
+                script {
+                    def sourceBranch = env.BRANCH_NAME ?: env.GIT_BRANCH ?: ''
+                    sourceBranch = sourceBranch.replaceFirst(/^refs\/heads\//, '')
+                    sourceBranch = sourceBranch.replaceFirst(/^origin\//, '')
+
+                    def targets = [
+                        'Develop': [
+                            environment: 'staging',
+                            project: 'vialtros-staging',
+                            credentialsId: 'vialtros-staging-env',
+                            imageTag: 'staging',
+                            host: 'dev.vialtros.tech',
+                            dbName: 'vialtros_staging',
+                            dbUser: 'vialtros_staging',
+                            dbPort: '5433',
+                            backendPort: '8101',
+                            frontendPort: '3101'
+                        ],
+                        'master': [
+                            environment: 'production',
+                            project: 'vialtros-production',
+                            credentialsId: 'vialtros-production-env',
+                            imageTag: 'production',
+                            host: 'vialtros.tech',
+                            dbName: 'vialtros_production',
+                            dbUser: 'vialtros_production',
+                            dbPort: '5432',
+                            backendPort: '8100',
+                            frontendPort: '3100'
+                        ]
+                    ]
+
+                    def target = targets[sourceBranch]
+                    if (!target) {
+                        error(
+                            "La rama '${sourceBranch}' no despliega. " +
+                            'Configura el multibranch para incluir solo Develop y master.'
+                        )
+                    }
+
+                    env.DEPLOY_ENV = target.environment
+                    env.COMPOSE_PROJECT_NAME = target.project
+                    env.DEPLOY_CREDENTIALS_ID = target.credentialsId
+                    env.BACKEND_IMAGE = "vialtros-backend:${target.imageTag}"
+                    env.FRONTEND_IMAGE = "vialtros-frontend:${target.imageTag}"
+                    env.EXPECTED_HOST = target.host
+                    env.EXPECTED_DB_NAME = target.dbName
+                    env.EXPECTED_DB_USER = target.dbUser
+                    env.EXPECTED_DB_PORT = target.dbPort
+                    env.EXPECTED_BACKEND_PORT = target.backendPort
+                    env.EXPECTED_FRONTEND_PORT = target.frontendPort
+                    env.EXPECTED_FRONTEND_URL = "https://${target.host}"
+                    env.EXPECTED_API_URL = "https://${target.host}/api"
+                    env.EXPECTED_WS_URL = "wss://${target.host}/ws"
+
+                    echo "Destino configurado: ${target.environment} desde ${sourceBranch}"
+                }
             }
         }
 
         stage('Build') {
             steps {
-                script {
-                    def sourceRevision = env.GIT_COMMIT ?: env.BUILD_NUMBER ?: 'local'
-                    def imageTag = sourceRevision
-                        .replaceAll('[^A-Za-z0-9_.-]', '-')
-                        .take(12)
-                    def registry = (env.DOCKER_REGISTRY ?: '').trim().replaceAll('/+$', '')
-                    def namespace = (env.DOCKER_IMAGE_NAMESPACE ?: '').trim().replaceAll('/+$', '')
-                    def imagePrefix = [registry, namespace].findAll { it }.join('/')
-                    def backendImage = "${imagePrefix ? imagePrefix + '/' : ''}vialtros-backend:${imageTag}"
-                    def frontendImage = "${imagePrefix ? imagePrefix + '/' : ''}vialtros-frontend:${imageTag}"
+                withCredentials([
+                    file(credentialsId: env.DEPLOY_CREDENTIALS_ID, variable: 'COMPOSE_ENV_FILE')
+                ]) {
+                    sh(
+                        label: 'Validate environment and build images',
+                        script: '''
+                            set -eu
+                            test -s "$COMPOSE_ENV_FILE"
 
-                    // Build, test and delivery deben compartir exactamente los mismos artefactos.
-                    env.BACKEND_IMAGE = backendImage
-                    env.FRONTEND_IMAGE = frontendImage
-
-                    def buildImages = {
-                        withEnv([
-                            "BACKEND_IMAGE=${backendImage}",
-                            "FRONTEND_IMAGE=${frontendImage}"
-                        ]) {
-                            sh(
-                                label: 'Build backend',
-                                script: 'docker build --tag "$BACKEND_IMAGE" ./backend'
-                            )
-                            sh(
-                                label: 'Build frontend',
-                                script: '''
-                                    docker build \
-                                        --build-arg "REACT_APP_API_URL=${REACT_APP_API_URL:-http://localhost:8000/api}" \
-                                        --build-arg "REACT_APP_WS_URL=${REACT_APP_WS_URL:-ws://localhost:8000/ws}" \
-                                        --build-arg "REACT_APP_GOOGLE_MAPS_API_KEY=${REACT_APP_GOOGLE_MAPS_API_KEY:-}" \
-                                        --build-arg "REACT_APP_GOOGLE_MAPS_MAP_ID=${REACT_APP_GOOGLE_MAPS_MAP_ID:-}" \
-                                        --build-arg "REACT_APP_GOOGLE_ROUTES_API_KEY=${REACT_APP_GOOGLE_ROUTES_API_KEY:-}" \
-                                        --build-arg "REACT_APP_MAPBOX_TOKEN=${REACT_APP_MAPBOX_TOKEN:-}" \
-                                        --tag "$FRONTEND_IMAGE" ./frontend
-                                '''.stripIndent()
-                            )
-                        }
-                    }
-
-                    def credentialsId = (env.DOCKER_CREDENTIALS_ID ?: '').trim()
-                    if (credentialsId && registry) {
-                        withCredentials([
-                            usernamePassword(
-                                credentialsId: credentialsId,
-                                usernameVariable: 'DOCKER_USERNAME',
-                                passwordVariable: 'DOCKER_PASSWORD'
-                            )
-                        ]) {
-                            try {
-                                sh(
-                                    label: 'Authenticate Docker registry',
-                                    script: '''
-                                        set +x
-                                        printf '%s' "$DOCKER_PASSWORD" | \
-                                            docker login "$DOCKER_REGISTRY" \
-                                            --username "$DOCKER_USERNAME" \
-                                            --password-stdin
-                                    '''.stripIndent()
-                                )
-                                buildImages()
-                            } finally {
-                                sh(
-                                    label: 'Logout from Docker registry',
-                                    script: 'docker logout "$DOCKER_REGISTRY" >/dev/null 2>&1 || true'
-                                )
+                            check_env() {
+                                if ! grep -Fxq "$1=$2" "$COMPOSE_ENV_FILE"; then
+                                    echo "La credencial de despliegue no coincide en $1" >&2
+                                    exit 1
+                                fi
                             }
-                        }
-                    } else if (credentialsId || registry) {
-                        error(
-                            'Configura DOCKER_CREDENTIALS_ID y DOCKER_REGISTRY juntos ' +
-                            'para autenticar el registro Docker.'
-                        )
-                    } else {
-                        buildImages()
-                    }
+
+                            check_env DJANGO_DEBUG False
+                            check_env DJANGO_ALLOWED_HOSTS "$EXPECTED_HOST"
+                            check_env POSTGRES_DB "$EXPECTED_DB_NAME"
+                            check_env POSTGRES_USER "$EXPECTED_DB_USER"
+                            check_env VIALTROS_DB_PORT "$EXPECTED_DB_PORT"
+                            check_env VIALTROS_BACKEND_PORT "$EXPECTED_BACKEND_PORT"
+                            check_env VIALTROS_FRONTEND_PORT "$EXPECTED_FRONTEND_PORT"
+                            check_env FRONTEND_URL "$EXPECTED_FRONTEND_URL"
+                            check_env CORS_ALLOWED_ORIGINS "$EXPECTED_FRONTEND_URL"
+                            check_env REACT_APP_API_URL "$EXPECTED_API_URL"
+                            check_env REACT_APP_WS_URL "$EXPECTED_WS_URL"
+
+                            if ! grep -Eq '^POSTGRES_PASSWORD=[a-fA-F0-9]{64}$' "$COMPOSE_ENV_FILE" || \
+                               ! grep -Eq '^DJANGO_SECRET_KEY=.{40,}$' "$COMPOSE_ENV_FILE" || \
+                               grep -Eq '^(POSTGRES_PASSWORD|DJANGO_SECRET_KEY)=(change_me|replace_with)' "$COMPOSE_ENV_FILE"; then
+                                echo 'La credencial requiere una contraseña de base y una clave Django únicas y no vacías.' >&2
+                                exit 1
+                            fi
+
+                            compose() {
+                                docker compose \
+                                    --env-file "$COMPOSE_ENV_FILE" \
+                                    --project-name "$COMPOSE_PROJECT_NAME" \
+                                    "$@"
+                            }
+
+                            compose config --quiet
+                            compose build backend frontend
+                            docker image inspect --format 'backend revision={{ index .Config.Labels "org.opencontainers.image.revision" }}' "$BACKEND_IMAGE"
+                            docker image inspect --format 'frontend revision={{ index .Config.Labels "org.opencontainers.image.revision" }}' "$FRONTEND_IMAGE"
+                        '''.stripIndent()
+                    )
                 }
             }
         }
@@ -109,8 +144,6 @@ pipeline {
 
                     rm -rf backend/test-reports
                     mkdir -p backend/test-reports
-                    # El contenedor ejecuta como app y el bind mount conserva
-                    # el propietario del workspace de Jenkins.
                     chmod 0777 backend/test-reports
 
                     docker run --rm \
@@ -152,82 +185,55 @@ PY
 
         stage('Delivery') {
             when {
-                expression {
-                    def sourceBranch = env.BRANCH_NAME ?: env.GIT_BRANCH ?: ''
-                    sourceBranch = sourceBranch
-                        .replaceFirst(/^refs\/heads\//, '')
-                        .replaceFirst(/^origin\//, '')
-                    sourceBranch == 'Develop'
+                anyOf {
+                    branch 'Develop'
+                    branch 'master'
                 }
             }
 
             steps {
-                script {
-                    def envCredentialsId = (env.DEPLOY_ENV_CREDENTIALS_ID ?: '').trim()
-                    if (!envCredentialsId) {
-                        error(
-                            'Configura DEPLOY_ENV_CREDENTIALS_ID con el ID de una credencial Jenkins ' +
-                            'de tipo Secret file que contenga el .env del entorno de despliegue.'
-                        )
-                    }
-                    if (!env.BACKEND_IMAGE?.trim() || !env.FRONTEND_IMAGE?.trim()) {
-                        error('Build no dejó disponibles las imágenes backend y frontend para Delivery.')
-                    }
-                    def apiUrl = (env.REACT_APP_API_URL ?: '').trim().toLowerCase()
-                    def wsUrl = (env.REACT_APP_WS_URL ?: '').trim().toLowerCase()
-                    if (!apiUrl || !wsUrl ||
-                        apiUrl.contains('localhost') || apiUrl.contains('127.0.0.1') ||
-                        wsUrl.contains('localhost') || wsUrl.contains('127.0.0.1')) {
-                        error(
-                            'Configura REACT_APP_API_URL y REACT_APP_WS_URL en Jenkins con URL ' +
-                            'accesibles para los navegadores; no pueden apuntar a localhost.'
-                        )
-                    }
+                withCredentials([
+                    file(credentialsId: env.DEPLOY_CREDENTIALS_ID, variable: 'COMPOSE_ENV_FILE')
+                ]) {
+                    sh(
+                        label: 'Deploy with Docker Compose',
+                        script: '''
+                            set -eu
+                            test -s "$COMPOSE_ENV_FILE"
 
-                    withCredentials([
-                        file(credentialsId: envCredentialsId, variable: 'COMPOSE_ENV_FILE')
-                    ]) {
-                        sh(
-                            label: 'Deploy with Docker Compose',
-                            script: '''
-                                set -eu
-                                test -s "$COMPOSE_ENV_FILE"
+                            compose() {
+                                docker compose \
+                                    --env-file "$COMPOSE_ENV_FILE" \
+                                    --project-name "$COMPOSE_PROJECT_NAME" \
+                                    "$@"
+                            }
 
-                                compose() {
-                                    docker compose \
-                                        --env-file "$COMPOSE_ENV_FILE" \
-                                        --project-name "$COMPOSE_PROJECT_NAME" \
-                                        "$@"
-                                }
+                            compose config --quiet
+                            previous_backend="$(compose ps --all --quiet backend)"
+                            previous_frontend="$(compose ps --all --quiet frontend)"
 
-                                compose config --quiet
-                                previous_backend="$(compose ps --all --quiet backend)"
-                                previous_frontend="$(compose ps --all --quiet frontend)"
+                            printf 'Despliegue iniciado: %s (%s)\n' "$DEPLOY_ENV" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+                            printf 'Imágenes: backend=%s frontend=%s\n' "$BACKEND_IMAGE" "$FRONTEND_IMAGE"
+                            if compose up --detach --no-build --remove-orphans --wait --wait-timeout 180; then
+                                deployment_status=SUCCESS
+                            else
+                                deployment_exit=$?
+                                compose ps --all || true
+                                compose logs --tail=100 backend frontend db || true
+                                printf 'Despliegue fallido (%s)\n' "$deployment_exit"
+                                exit "$deployment_exit"
+                            fi
 
-                                printf 'Delivery iniciado: %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-                                printf 'Imágenes: backend=%s frontend=%s\n' "$BACKEND_IMAGE" "$FRONTEND_IMAGE"
-                                if compose up --detach --no-build --wait --wait-timeout 180; then
-                                    deployment_status=SUCCESS
-                                else
-                                    deployment_exit=$?
-                                    deployment_status=FAILURE
-                                    compose ps --all || true
-                                    printf 'Delivery fallido (%s): %s\n' "$deployment_exit" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-                                    exit "$deployment_exit"
-                                fi
-
-                                current_backend="$(compose ps --all --quiet backend)"
-                                current_frontend="$(compose ps --all --quiet frontend)"
-                                printf 'Contenedor backend: %s -> %s\n' "${previous_backend:-sin contenedor previo}" "$current_backend"
-                                printf 'Contenedor frontend: %s -> %s\n' "${previous_frontend:-sin contenedor previo}" "$current_frontend"
-                                compose ps --all
-                                printf 'Delivery completado (%s): %s\n' "$deployment_status" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-                            '''.stripIndent()
-                        )
-                    }
+                            current_backend="$(compose ps --all --quiet backend)"
+                            current_frontend="$(compose ps --all --quiet frontend)"
+                            printf 'Backend: %s -> %s\n' "${previous_backend:-sin contenedor previo}" "$current_backend"
+                            printf 'Frontend: %s -> %s\n' "${previous_frontend:-sin contenedor previo}" "$current_frontend"
+                            compose ps --all
+                            printf 'Despliegue completado (%s): %s\n' "$deployment_status" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+                        '''.stripIndent()
+                    )
                 }
             }
         }
     }
-
 }

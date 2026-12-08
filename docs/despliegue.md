@@ -3,19 +3,20 @@
 ## Entorno local recomendado
 
 La forma recomendada de levantar la aplicación completa para desarrollo es
-Docker Compose. El procedimiento, las variables y los comandos están en
-[Entorno local con Docker Compose](docker-compose.md) y el resumen inicial está
-en el [README principal](../README.md).
+Docker Compose. El procedimiento, variables y comandos locales están en
+[Entorno local con Docker Compose](docker-compose.md); la configuración usa
+puertos de loopback y el archivo `.env.example` contiene valores de desarrollo.
 
-Compose es una configuración local: publica HTTP y PostgreSQL en el host, usa
-`DJANGO_DEBUG=True` en la plantilla y no incluye TLS, proxy inverso, Redis ni
-servicios gestionados. No la expongas directamente a redes no confiables ni la
-consideres una configuración de producción.
+El mismo `docker-compose.yml` se reutiliza en la VPS mediante Jenkins con un
+archivo de entorno independiente y un nombre de proyecto distinto por entorno.
+No uses `.env.example` como configuración de staging o producción. La guía de
+[despliegue de Vialtros en la VPS](despliegue-vps.md) cubre DNS, certificados,
+Nginx, credenciales y primera ejecución.
 
 El [diagrama de despliegue local](arquitectura.md#diagrama-de-despliegue-local)
 muestra los nodos, artefactos, puertos y conexiones definidos en
-`docker-compose.yml`. Los workflows de GitHub descritos abajo son alcances
-distintos: publicar el frontend en Pages no despliega la API ni PostgreSQL.
+`docker-compose.yml`. Publicar el frontend en Pages no despliega la API ni
+PostgreSQL.
 
 ## Desarrollo manual
 
@@ -30,46 +31,32 @@ Las variables y valores predeterminados están descritos en
 [Variables de entorno](variables-entorno.md). SQLite se usa en el backend
 manual cuando no se configura PostgreSQL.
 
-## Workflows de despliegue presentes
-
-Los siguientes workflows existen en el repositorio; no equivalen a una receta
-genérica para desplegar toda la plataforma en producción:
+## Workflows disponibles
 
 | Workflow | Disparador | Alcance |
 | --- | --- | --- |
-| `.github/workflows/deploy.yml` | Push a `master` | Construye y publica el frontend en GitHub Pages; no despliega el backend. |
-| `.github/workflows/deploy-apache.yml` | Ejecución manual (`workflow_dispatch`) | Prepara frontend/backend y se conecta por SSH al servidor configurado en los GitHub Secrets. Requiere servidor, secretos y configuración externa. |
-| `.github/workflows/backend.yml` | Workflow reutilizable (`workflow_call`) | Validación de build, checks, pruebas y arranque del contenedor backend; no es un workflow de publicación. |
+| `.github/workflows/ci.yml` | Pull Request y pushes configurados | Checks de frontend/backend; no despliega. |
+| `.github/workflows/deploy.yml` | Push a `master` | Publica el frontend en GitHub Pages; es independiente de la VPS. |
+| `.github/workflows/deploy-apache.yml` | Ejecución manual (`workflow_dispatch`) | Flujo heredado con Apache/systemd y secretos SSH; no forma parte del despliegue Jenkins/Nginx de Vialtros. |
+| `.github/workflows/backend.yml` | Workflow reutilizable (`workflow_call`) | Validación de build, checks, pruebas y arranque del contenedor backend; no publica. |
 
-Además, el [pipeline de Jenkins](jenkins-pipeline.md) ejecuta su etapa Delivery
-con Docker Compose cuando las validaciones pasan en `Develop`. Usa el Docker
-Engine del agente y una credencial Jenkins con el `.env` del entorno destino.
-La configuración Compose actual publica frontend y backend directamente y no
-configura TLS ni proxy para ellos; PostgreSQL solo escucha en loopback del host.
-Antes de exponer la aplicación como producción, ajusta el firewall, la red y
-el proxy inverso para el dominio de la aplicación.
+El [pipeline de Jenkins](jenkins-pipeline.md) despliega tras validar los cambios
+integrados en `Develop` y `master`. El despliegue a `Develop` actualiza staging;
+el de `master` actualiza producción. Los Pull Requests no se despliegan.
 
-`etc/apache2/` y `etc/systemd/` contienen archivos de configuración de servidor,
-pero requieren adaptación a las rutas, usuario, dominio, TLS, base de datos y
-secretos del ambiente de destino. Verifica esos requisitos y el workflow de
-despliegue antes de usarlo; no presupongas que se aprovisiona una plataforma
-completa automáticamente.
+Los archivos `etc/apache2/` y `etc/systemd/` pertenecen al flujo heredado
+`deploy-apache.yml`; no configuran la VPS actual, que usa Nginx y Docker Compose.
+No los copies sobre el servidor de Jenkins.
 
-## Lista de verificación para un ambiente real
+## Antes de usar producción con datos reales
 
-Antes de exponer la aplicación, define y valida al menos:
+- Usa `DJANGO_DEBUG=False`, claves y contraseñas privadas independientes por
+  entorno y `DJANGO_ALLOWED_HOSTS` con el dominio correspondiente.
+- Confirma que los registros DNS, certificados HTTPS y WebSocket funcionan.
+- Mantén `CORS_ALLOWED_ORIGINS` restringido a cada frontend.
+- Define respaldos PostgreSQL fuera de la VPS y prueba restaurarlos.
+- Revisa logs, uso de RAM y disco, rotación de secretos y recuperación de una
+  versión anterior.
 
-- `DJANGO_DEBUG=False`, una `DJANGO_SECRET_KEY` privada y
-  `DJANGO_ALLOWED_HOSTS` con los dominios reales.
-- PostgreSQL administrado o respaldado, credenciales seguras y conexión
-  cifrada acorde al proveedor.
-- HTTPS para la aplicación y `wss://` para WebSocket, con proxy ASGI que
-  preserve el upgrade de WebSocket.
-- `CORS_ALLOWED_ORIGINS` restringido a los orígenes frontend esperados.
-- Redis si se ejecutarán varias instancias de Django Channels.
-- Claves de mapas restringidas, cuotas y monitoreo de costos.
-- Backups, logs, monitoreo, rotación de secretos y una estrategia de rollback.
-
-Esta lista identifica decisiones de operación; no afirma que la infraestructura
-esté aprovisionada por el repositorio. Para cambios y validaciones del código,
-consulta [Checks de CI](ci-checks.md).
+Para las validaciones automáticas del repositorio, consulta
+[Checks de CI](ci-checks.md).

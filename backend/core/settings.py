@@ -238,9 +238,12 @@ else:
 
 # Security settings para producción
 if not DEBUG:
-    # HTTPS/SSL — desactivado por defecto porque Apache maneja SSL termination
-    # Activar solo si Django debe forzar el redirect (DJANGO_SECURE_SSL_REDIRECT=True en .env)
+    # Nginx termina TLS y redirige HTTP. Activa la redirección de Django solo
+    # si el proxy envía X-Forwarded-Proto y SECURE_PROXY_SSL_HEADER está definido.
     SECURE_SSL_REDIRECT = os.environ.get('DJANGO_SECURE_SSL_REDIRECT', 'False') == 'True'
+    # El reverse proxy de Nginx termina TLS; los puertos del contenedor solo
+    # escuchan en loopback, por lo que este encabezado llega desde el proxy.
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_BROWSER_XSS_FILTER = True
