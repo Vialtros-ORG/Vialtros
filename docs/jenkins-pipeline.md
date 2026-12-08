@@ -3,6 +3,8 @@
 El archivo [`Jenkinsfile`](../Jenkinsfile) define el pipeline de Vialtros como
 código. El pipeline realiza el checkout del repositorio y construye las
 imágenes Docker del backend y del frontend.
+El aprovisionamiento y acceso seguro del controlador están en la guía del
+[servidor cloud para Jenkins](jenkins-servidor-cloud.md).
 
 ## Etapas actuales
 
