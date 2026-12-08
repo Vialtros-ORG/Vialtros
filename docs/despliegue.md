@@ -41,6 +41,14 @@ genérica para desplegar toda la plataforma en producción:
 | `.github/workflows/deploy-apache.yml` | Ejecución manual (`workflow_dispatch`) | Prepara frontend/backend y se conecta por SSH al servidor configurado en los GitHub Secrets. Requiere servidor, secretos y configuración externa. |
 | `.github/workflows/backend.yml` | Workflow reutilizable (`workflow_call`) | Validación de build, checks, pruebas y arranque del contenedor backend; no es un workflow de publicación. |
 
+Además, el [pipeline de Jenkins](jenkins-pipeline.md) ejecuta su etapa Delivery
+con Docker Compose cuando las validaciones pasan en `Develop`. Usa el Docker
+Engine del agente y una credencial Jenkins con el `.env` del entorno destino.
+La configuración Compose actual publica frontend y backend directamente y no
+configura TLS ni proxy para ellos; PostgreSQL solo escucha en loopback del host.
+Antes de exponer la aplicación como producción, ajusta el firewall, la red y
+el proxy inverso para el dominio de la aplicación.
+
 `etc/apache2/` y `etc/systemd/` contienen archivos de configuración de servidor,
 pero requieren adaptación a las rutas, usuario, dominio, TLS, base de datos y
 secretos del ambiente de destino. Verifica esos requisitos y el workflow de

@@ -7,7 +7,9 @@ pipeline {
     }
 
     environment {
-        BACKEND_IMAGE = "vialtros-backend-jenkins:${BUILD_NUMBER}"
+        BACKEND_IMAGE = ''
+        FRONTEND_IMAGE = ''
+        COMPOSE_PROJECT_NAME = 'vialtros'
     }
 
     stages {
@@ -31,6 +33,10 @@ pipeline {
                     def backendImage = "${imagePrefix ? imagePrefix + '/' : ''}vialtros-backend:${imageTag}"
                     def frontendImage = "${imagePrefix ? imagePrefix + '/' : ''}vialtros-frontend:${imageTag}"
 
+                    // Build, test and delivery deben compartir exactamente los mismos artefactos.
+                    env.BACKEND_IMAGE = backendImage
+                    env.FRONTEND_IMAGE = frontendImage
+
                     def buildImages = {
                         withEnv([
                             "BACKEND_IMAGE=${backendImage}",
@@ -42,7 +48,16 @@ pipeline {
                             )
                             sh(
                                 label: 'Build frontend',
-                                script: 'docker build --tag "$FRONTEND_IMAGE" ./frontend'
+                                script: '''
+                                    docker build \
+                                        --build-arg "REACT_APP_API_URL=${REACT_APP_API_URL:-http://localhost:8000/api}" \
+                                        --build-arg "REACT_APP_WS_URL=${REACT_APP_WS_URL:-ws://localhost:8000/ws}" \
+                                        --build-arg "REACT_APP_GOOGLE_MAPS_API_KEY=${REACT_APP_GOOGLE_MAPS_API_KEY:-}" \
+                                        --build-arg "REACT_APP_GOOGLE_MAPS_MAP_ID=${REACT_APP_GOOGLE_MAPS_MAP_ID:-}" \
+                                        --build-arg "REACT_APP_GOOGLE_ROUTES_API_KEY=${REACT_APP_GOOGLE_ROUTES_API_KEY:-}" \
+                                        --build-arg "REACT_APP_MAPBOX_TOKEN=${REACT_APP_MAPBOX_TOKEN:-}" \
+                                        --tag "$FRONTEND_IMAGE" ./frontend
+                                '''.stripIndent()
                             )
                         }
                     }
@@ -98,8 +113,6 @@ pipeline {
                     # el propietario del workspace de Jenkins.
                     chmod 0777 backend/test-reports
 
-                    docker build -t "$BACKEND_IMAGE" ./backend
-
                     docker run --rm \
                         -e DJANGO_SECRET_KEY="jenkins-${BUILD_TAG:-build-${BUILD_NUMBER}}" \
                         -e HOME=/tmp \
@@ -136,11 +149,85 @@ PY
                 }
             }
         }
-    }
 
-    post {
-        always {
-            sh 'docker image rm "$BACKEND_IMAGE" >/dev/null 2>&1 || true'
+        stage('Delivery') {
+            when {
+                expression {
+                    def sourceBranch = env.BRANCH_NAME ?: env.GIT_BRANCH ?: ''
+                    sourceBranch = sourceBranch
+                        .replaceFirst(/^refs\/heads\//, '')
+                        .replaceFirst(/^origin\//, '')
+                    sourceBranch == 'Develop'
+                }
+            }
+
+            steps {
+                script {
+                    def envCredentialsId = (env.DEPLOY_ENV_CREDENTIALS_ID ?: '').trim()
+                    if (!envCredentialsId) {
+                        error(
+                            'Configura DEPLOY_ENV_CREDENTIALS_ID con el ID de una credencial Jenkins ' +
+                            'de tipo Secret file que contenga el .env del entorno de despliegue.'
+                        )
+                    }
+                    if (!env.BACKEND_IMAGE?.trim() || !env.FRONTEND_IMAGE?.trim()) {
+                        error('Build no dejó disponibles las imágenes backend y frontend para Delivery.')
+                    }
+                    def apiUrl = (env.REACT_APP_API_URL ?: '').trim().toLowerCase()
+                    def wsUrl = (env.REACT_APP_WS_URL ?: '').trim().toLowerCase()
+                    if (!apiUrl || !wsUrl ||
+                        apiUrl.contains('localhost') || apiUrl.contains('127.0.0.1') ||
+                        wsUrl.contains('localhost') || wsUrl.contains('127.0.0.1')) {
+                        error(
+                            'Configura REACT_APP_API_URL y REACT_APP_WS_URL en Jenkins con URL ' +
+                            'accesibles para los navegadores; no pueden apuntar a localhost.'
+                        )
+                    }
+
+                    withCredentials([
+                        file(credentialsId: envCredentialsId, variable: 'COMPOSE_ENV_FILE')
+                    ]) {
+                        sh(
+                            label: 'Deploy with Docker Compose',
+                            script: '''
+                                set -eu
+                                test -s "$COMPOSE_ENV_FILE"
+
+                                compose() {
+                                    docker compose \
+                                        --env-file "$COMPOSE_ENV_FILE" \
+                                        --project-name "$COMPOSE_PROJECT_NAME" \
+                                        "$@"
+                                }
+
+                                compose config --quiet
+                                previous_backend="$(compose ps --all --quiet backend)"
+                                previous_frontend="$(compose ps --all --quiet frontend)"
+
+                                printf 'Delivery iniciado: %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+                                printf 'Imágenes: backend=%s frontend=%s\n' "$BACKEND_IMAGE" "$FRONTEND_IMAGE"
+                                if compose up --detach --no-build --wait --wait-timeout 180; then
+                                    deployment_status=SUCCESS
+                                else
+                                    deployment_exit=$?
+                                    deployment_status=FAILURE
+                                    compose ps --all || true
+                                    printf 'Delivery fallido (%s): %s\n' "$deployment_exit" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+                                    exit "$deployment_exit"
+                                fi
+
+                                current_backend="$(compose ps --all --quiet backend)"
+                                current_frontend="$(compose ps --all --quiet frontend)"
+                                printf 'Contenedor backend: %s -> %s\n' "${previous_backend:-sin contenedor previo}" "$current_backend"
+                                printf 'Contenedor frontend: %s -> %s\n' "${previous_frontend:-sin contenedor previo}" "$current_frontend"
+                                compose ps --all
+                                printf 'Delivery completado (%s): %s\n' "$deployment_status" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+                            '''.stripIndent()
+                        )
+                    }
+                }
+            }
         }
     }
+
 }
