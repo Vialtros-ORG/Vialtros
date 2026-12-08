@@ -7,8 +7,9 @@ pipeline {
     }
 
     environment {
-        BACKEND_IMAGE = ''
-        FRONTEND_IMAGE = ''
+        // BACKEND_IMAGE y FRONTEND_IMAGE se asignan en Build con env.X.
+        // No se declaran aquí: la directiva environment tiene prioridad y
+        // dejaría las variables vacías en Test y Delivery.
         COMPOSE_PROJECT_NAME = 'vialtros'
     }
 
@@ -16,7 +17,14 @@ pipeline {
         stage('Checkout') {
             steps {
                 // Usa el repositorio y la revisión configurados en el job.
-                checkout scm
+                script {
+                    def scmVars = checkout scm
+                    // Con skipDefaultCheckout Jenkins no publica GIT_COMMIT;
+                    // se toma del resultado del checkout para etiquetar las imágenes.
+                    if (scmVars?.GIT_COMMIT) {
+                        env.GIT_COMMIT = scmVars.GIT_COMMIT
+                    }
+                }
             }
         }
 
