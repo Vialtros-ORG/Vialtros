@@ -19,9 +19,9 @@ modalidad.
 
 | Servicio | Imagen / build | Puerto publicado | Función |
 | --- | --- | --- | --- |
-| `frontend` | `frontend/Dockerfile` · Node 20 Alpine | `3000:3000` | Sirve la SPA en `http://localhost:3000`. |
-| `backend` | `backend/Dockerfile` · Python 3.14 slim | `8000:8000` | API REST, Admin Django y WebSocket con Daphne. |
-| `db` | `postgres:16-alpine` | `5432:5432` | Base de datos PostgreSQL. |
+| `frontend` | `frontend/Dockerfile` · Node 20 Alpine · `vialtros-frontend:local` por defecto | `3000:3000` | Sirve la SPA en `http://localhost:3000`. |
+| `backend` | `backend/Dockerfile` · Python 3.14 slim · `vialtros-backend:local` por defecto | `8000:8000` | API REST, Admin Django y WebSocket con Daphne. |
+| `db` | `postgres:16-alpine` | `127.0.0.1:5432:5432` | PostgreSQL, accesible desde el host local y la red Compose. |
 
 El backend se conecta a PostgreSQL por el nombre de servicio `db`, en el puerto
 interno `5432`. El navegador se conecta al backend por `localhost:8000`, que es
@@ -30,10 +30,16 @@ el puerto publicado en el host. La API comienza en
 `http://localhost:8000/admin/` y las conexiones WebSocket usan
 `ws://localhost:8000/ws/`.
 
-El servicio `db` tiene healthcheck `pg_isready`; el backend espera a que la base
-esté saludable. El entrypoint del backend aplica migraciones pendientes antes
-de iniciar Daphne. La dependencia del frontend solo ordena el inicio respecto
-al backend y no espera a una comprobación de salud del API.
+Los tres servicios tienen healthcheck. PostgreSQL comprueba `pg_isready`, el
+backend comprueba que Daphne escuche en el puerto 8000 y el frontend comprueba
+que el servidor responda en el puerto 3000. El backend espera a que la base esté
+saludable y el frontend espera a que el backend esté saludable. El entrypoint
+del backend aplica migraciones pendientes antes de iniciar Daphne.
+
+Compose etiqueta las imágenes locales como `vialtros-backend:local` y
+`vialtros-frontend:local`. Jenkins las reemplaza por tags del commit mediante
+`BACKEND_IMAGE` y `FRONTEND_IMAGE`; `pull_policy: never` hace que Compose use
+las imágenes ya construidas por ese pipeline.
 
 ## Configuración
 

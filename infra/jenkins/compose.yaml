@@ -1,0 +1,20 @@
+services:
+  jenkins:
+    image: vialtros-jenkins:lts-jdk21
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vialtros-jenkins
+    restart: unless-stopped
+    init: true
+    group_add:
+      - "${DOCKER_GID:?Run bootstrap-ubuntu.sh to set DOCKER_GID}"
+    environment:
+      JAVA_OPTS: "-Xms512m -Xmx2g -Djava.awt.headless=true"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - /var/jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+    cpus: 1.0
+    mem_limit: 3g

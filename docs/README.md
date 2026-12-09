@@ -11,6 +11,7 @@ instalación; esta página organiza el detalle técnico sin repetir esos pasos.
 | [Arquitectura](arquitectura.md) | Componentes, responsabilidades, comunicación y diagramas Mermaid |
 | [Frontend](frontend.md) | Estructura, páginas, componentes y servicios React |
 | [API](api.md) | Endpoints REST, autenticación y WebSocket |
+| [Casos de uso](casos-de-uso.md) | Actores, límites funcionales y flujos principales |
 | [Modelos de datos](modelos.md) | Entidades, relaciones y persistencia |
 | [Mapas y rutas](mapas.md) | Google Maps, Google Routes, Mapbox y variables de configuración |
 
@@ -23,6 +24,9 @@ instalación; esta página organiza el detalle técnico sin repetir esos pasos.
 | [Despliegue](despliegue.md) | Modos soportados y workflows disponibles |
 | [Docker del backend](docker-backend.md) | Imagen, entrypoint, migraciones y comprobaciones |
 | [Checks de CI](ci-checks.md) | Workflows y validaciones automáticas |
+| [Manual técnico CI/CD](manual-tecnico-cicd.md) | Flujo completo GitHub → webhook → Jenkins → Docker → Compose y cómo reproducirlo |
+| [Pipeline de Jenkins](jenkins-pipeline.md) | Jenkinsfile: Checkout, Build, Test, Docker Build y Delivery |
+| [Servidor cloud para Jenkins](jenkins-servidor-cloud.md) | Selección de proveedor, red segura, instalación y conexión con GitHub |
 | [SonarQube](sonarqube.md) | Configuración e integración de análisis estático |
 
 ## Contribuir

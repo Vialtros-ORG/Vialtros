@@ -56,6 +56,12 @@ En Windows PowerShell, usa `Copy-Item .env.example .env` en lugar de `cp`.
 Edita `.env` y reemplaza los valores de ejemplo, en especial
 `POSTGRES_PASSWORD` y `DJANGO_SECRET_KEY`. No compartas ni subas ese archivo.
 
+Si el clonado falla, confirma que Git puede acceder al repositorio y vuelve a
+intentar desde una carpeta local con permisos de escritura. En Windows, abre
+Docker Desktop y espera a que indique que el motor está iniciado antes de usar
+Compose. Las descargas iniciales de imágenes y paquetes requieren conexión a
+Internet.
+
 Construye las imágenes e inicia los servicios:
 
 ```bash
@@ -93,6 +99,25 @@ La aplicación **no incluye credenciales de administrador preconfiguradas**.
 Detén los servicios conservando los datos con `docker compose down`. El volumen
 `postgres_data` persiste entre reinicios. `docker compose down -v` también
 elimina ese volumen y la base de datos local.
+
+### Si el stack no inicia
+
+Ejecuta estos comandos desde la raíz del repositorio y revisa el primer servicio
+que falle:
+
+```bash
+docker compose config --quiet
+docker compose ps
+docker compose logs --tail=100 db backend frontend
+```
+
+`env file .env not found` significa que falta copiar `.env.example`. Un error de
+conexión al daemon indica que Docker Desktop/Engine no está iniciado. Si un
+puerto ya está ocupado, detén el proceso que lo usa o libera el puerto
+correspondiente (`3000`, `5432` o `8000`) antes de levantar el stack. Si la
+base inicia pero Django no, revisa primero las variables `POSTGRES_*` y los
+logs de `db` y `backend`. No uses `docker compose down -v` como diagnóstico:
+elimina también los datos guardados en PostgreSQL.
 
 ## Arquitectura
 
@@ -191,10 +216,14 @@ Django. Los detalles de componentes y límites están en
 | [docs/docker-compose.md](docs/docker-compose.md) | Servicios, puertos, configuración y operación del stack |
 | [docs/variables-entorno.md](docs/variables-entorno.md) | Variables para Compose y desarrollo manual |
 | [docs/api.md](docs/api.md) | Endpoints REST y WebSocket |
+| [docs/casos-de-uso.md](docs/casos-de-uso.md) | Actores y casos de uso por rol |
 | [docs/modelos.md](docs/modelos.md) | Entidades y relaciones de datos |
 | [docs/frontend.md](docs/frontend.md) | Páginas, componentes y servicios del frontend |
 | [docs/mapas.md](docs/mapas.md) | Configuración de Google Maps, Routes y Mapbox |
 | [docs/ci-checks.md](docs/ci-checks.md) | Workflows y validaciones automáticas |
+| [docs/manual-tecnico-cicd.md](docs/manual-tecnico-cicd.md) | Manual técnico del flujo CI/CD completo |
+| [docs/jenkins-pipeline.md](docs/jenkins-pipeline.md) | Jenkinsfile y sus 5 etapas |
+| [docs/jenkins-servidor-cloud.md](docs/jenkins-servidor-cloud.md) | Selección del proveedor y aprovisionamiento seguro de Jenkins |
 | [docs/despliegue.md](docs/despliegue.md) | Modos de ejecución y workflows de despliegue disponibles |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Ramas, commits, Pull Requests y revisión |
 

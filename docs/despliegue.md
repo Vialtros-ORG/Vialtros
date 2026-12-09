@@ -12,6 +12,11 @@ Compose es una configuración local: publica HTTP y PostgreSQL en el host, usa
 servicios gestionados. No la expongas directamente a redes no confiables ni la
 consideres una configuración de producción.
 
+El [diagrama de despliegue local](arquitectura.md#diagrama-de-despliegue-local)
+muestra los nodos, artefactos, puertos y conexiones definidos en
+`docker-compose.yml`. Los workflows de GitHub descritos abajo son alcances
+distintos: publicar el frontend en Pages no despliega la API ni PostgreSQL.
+
 ## Desarrollo manual
 
 También se pueden ejecutar Django y React por separado:
@@ -35,6 +40,14 @@ genérica para desplegar toda la plataforma en producción:
 | `.github/workflows/deploy.yml` | Push a `master` | Construye y publica el frontend en GitHub Pages; no despliega el backend. |
 | `.github/workflows/deploy-apache.yml` | Ejecución manual (`workflow_dispatch`) | Prepara frontend/backend y se conecta por SSH al servidor configurado en los GitHub Secrets. Requiere servidor, secretos y configuración externa. |
 | `.github/workflows/backend.yml` | Workflow reutilizable (`workflow_call`) | Validación de build, checks, pruebas y arranque del contenedor backend; no es un workflow de publicación. |
+
+Además, el [pipeline de Jenkins](jenkins-pipeline.md) ejecuta su etapa Delivery
+con Docker Compose cuando las validaciones pasan en `Develop`. Usa el Docker
+Engine del agente y una credencial Jenkins con el `.env` del entorno destino.
+La configuración Compose actual publica frontend y backend directamente y no
+configura TLS ni proxy para ellos; PostgreSQL solo escucha en loopback del host.
+Antes de exponer la aplicación como producción, ajusta el firewall, la red y
+el proxy inverso para el dominio de la aplicación.
 
 `etc/apache2/` y `etc/systemd/` contienen archivos de configuración de servidor,
 pero requieren adaptación a las rutas, usuario, dominio, TLS, base de datos y

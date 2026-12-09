@@ -34,6 +34,39 @@ host (`localhost:8000`); dentro de la red Compose, Django llega a PostgreSQL
 por `db:5432`. Redis no se inicia en Compose. Sin `REDIS_URL`, Channels usa su
 capa en memoria, apropiada para desarrollo de una sola instancia.
 
+## Diagrama de despliegue local
+
+El diagrama muestra nodos de ejecución, artefactos desplegados y conexiones del
+Compose versionado. Es un despliegue local de desarrollo; no representa una
+infraestructura de producción. La fuente UML editable en PlantUML está en
+[`diagramas/despliegue-local.puml`](diagramas/despliegue-local.puml).
+
+```mermaid
+flowchart LR
+    subgraph Host[Equipo local]
+        Browser[Navegador web]
+        subgraph Docker[Docker Engine · docker-compose.yml]
+            subgraph Network[Red vialtros-network]
+                Frontend[Contenedor frontend<br/>Node serve · React build<br/>TCP 3000]
+                Backend[Contenedor backend<br/>Daphne · Django ASGI<br/>TCP 8000]
+                DB[(Contenedor db<br/>PostgreSQL 16<br/>TCP 5432)]
+                Volume[(Volumen postgres_data)]
+                Backend -->|SQL · db:5432| DB
+                DB --- Volume
+            end
+        end
+    end
+    Browser -->|HTTP · localhost:3000| Frontend
+    Browser -->|REST y WebSocket<br/>localhost:8000| Backend
+```
+
+Los puertos `3000`, `8000` y `5432` se publican en el equipo local. El
+contenedor backend aplica migraciones al iniciar. El volumen conserva los datos
+de PostgreSQL cuando se detienen los contenedores; eliminarlo con
+`docker compose down -v` borra esa base local. Redis, TLS y un proxy inverso no
+forman parte de este despliegue. Consulta [Ejecución y despliegue](despliegue.md)
+para distinguir este entorno de las opciones de publicación presentes.
+
 ## Componentes y responsabilidades
 
 | Componente | Responsabilidad |

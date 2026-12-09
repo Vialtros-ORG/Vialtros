@@ -1,0 +1,63 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+
+actor Administrador
+actor Conductor
+actor "Usuario (pasajero)" as Usuario
+actor "Dispositivo / servicio GPS" as GPS
+
+rectangle "Sistema Vialtros" {
+  usecase "Consultar contenido público" as UC_Public
+  usecase "Iniciar sesión" as UC_Login
+  usecase "Recuperar contraseña" as UC_Reset
+  usecase "Administrar cuentas y perfiles" as UC_Users
+  usecase "Crear y asignar rutas" as UC_Routes
+  usecase "Monitorear rutas y vehículos" as UC_Monitor
+  usecase "Consultar rutas asignadas" as UC_Assigned
+  usecase "Reportar ubicación GPS" as UC_GPS
+  usecase "Actualizar recogida" as UC_Pickup
+  usecase "Completar ruta asignada" as UC_Complete
+  usecase "Consultar ruta y conductor" as UC_Trip
+  usecase "Consultar notificaciones" as UC_Notifications
+  usecase "Consultar actividad e historial" as UC_Activity
+  usecase "Enviar mensaje al conductor" as UC_Message
+  usecase "Registrar calificación de ruta" as UC_Rating
+}
+
+Usuario -- UC_Public
+Usuario -- UC_Login
+Usuario -- UC_Reset
+
+Administrador -- UC_Login
+Administrador -- UC_Users
+Administrador -- UC_Routes
+Administrador -- UC_Monitor
+Administrador -- UC_Notifications
+Administrador -- UC_Activity
+
+Conductor -- UC_Login
+Conductor -- UC_Assigned
+Conductor -- UC_GPS
+Conductor -- UC_Pickup
+Conductor -- UC_Complete
+Conductor -- UC_Notifications
+Conductor -- UC_Activity
+Conductor -- UC_Rating
+
+Usuario -- UC_Login
+Usuario -- UC_Trip
+Usuario -- UC_Notifications
+Usuario -- UC_Activity
+Usuario -- UC_Message
+
+GPS -- UC_GPS
+note bottom of UC_GPS
+  La ingesta REST requiere conductor autorizado,
+  administrador o token configurado.
+end note
+note bottom of UC_Rating
+  El comportamiento actual permite calificar al
+  conductor asignado; confirmar si es la regla deseada.
+end note
+@enduml

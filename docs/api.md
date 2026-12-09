@@ -57,7 +57,7 @@ recurso.
 | `GET` | `/api/users/recent-activity/` | Usuario autenticado. |
 | `GET` | `/api/users/assigned_users/` | Driver. |
 | `GET` | `/api/users/assigned_routes/` | Driver. |
-| `GET` | `/api/users/my_conductor/` | Pasajero (`role=user`). |
+| `GET` | `/api/users/my_conductor/` | Usuario (`role=user`) con perfil de pasajero. |
 
 ### Acciones de rutas
 
@@ -101,9 +101,14 @@ configura el frontend para usar `wss://`.
 
 | Ruta | Uso | Autenticación / alcance |
 | --- | --- | --- |
-| `/ws/tracking/{route_id}/` | Actualizaciones de ubicación para una ruta. | Actualmente el consumer no valida identidad al conectar; restringe su exposición antes de usarlo en un entorno público. |
-| `/ws/monitoring/` | Eventos de monitoreo. | Acepta conexiones; usuarios no staff reciben un payload limitado. |
-| `/ws/notifications/` | Notificaciones en tiempo real del usuario. | Requiere JWT enviado como query param `?token=<access_token>`. |
+| `/ws/tracking/{route_id}/` | Actualizaciones de ubicación para una ruta. | JWT en subprotocolo WebSocket y acceso al recurso: admin para cualquier ruta, conductor asignado o pasajero asociado. Conexiones sin acceso se cierran. |
+| `/ws/monitoring/` | Eventos de monitoreo global. | JWT en subprotocolo WebSocket; exige `role=admin`. |
+| `/ws/notifications/` | Notificaciones en tiempo real del usuario. | JWT en subprotocolo WebSocket; exige usuario autenticado. |
+
+El frontend envía el token como subprotocolo `vialtros.jwt.<access_token>`;
+no lo agrega a la URL. El middleware `JwtAuthMiddleware` lo valida y los
+consumers aplican el alcance correspondiente. No registres ni compartas ese
+subprotocolo porque contiene el token de acceso.
 
 El mensaje de tracking emitido por el backend incluye un evento
 `position_update` y los datos serializados del registro. Los campos concretos
