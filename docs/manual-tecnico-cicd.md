@@ -230,24 +230,58 @@ credenciales fijas conocidas.
 1. Fusiona un PR en `Develop` (o haz `push`).
 2. En GitHub, **Recent Deliveries** muestra el `push` con respuesta 200.
 3. En Jenkins aparece un build nuevo de `vialtros » Develop` sin pulsar nada.
-4. El Stage View muestra las 5 etapas en verde y la tendencia de pruebas, 30 aprobadas.
+4. El Stage View muestra las 6 etapas en verde (5 obligatorias más SonarQube) y la tendencia de pruebas, 30 aprobadas.
 5. La consola de Delivery termina con `Delivery completado (SUCCESS)`.
 6. `http://<IP_PUBLICA>:3000` muestra la versión nueva.
 
 ## Evidencias
 
-Las capturas se guardan fuera del repositorio o en `docs/assets/evidencias/`,
-ocultando IP, tokens y contraseñas.
+Las capturas están en `docs/assets/evidencias/` y no muestran IP, tokens ni
+contraseñas.
 
-| Evidencia | Entregable |
-| --- | --- |
-| Dashboard de Jenkins y usuarios creados | E8 |
-| Stage View con las 5 etapas en verde | E9, E12, E14 |
-| `Jenkinsfile` en el repositorio | E10 |
-| Webhook con entrega `push` 200 y build lanzado automáticamente | E11 |
-| Resultados de pruebas JUnit (30 pruebas) | E13 |
-| Consola de Delivery y aplicación funcionando | E15 |
-| Este manual | E16 |
+| Evidencia | Entregable | Captura |
+| --- | --- | --- |
+| Dashboard de Jenkins y usuarios creados | E8 | Pendiente |
+| Stage View con las 5 etapas en verde | E9, E12 | [Build #3](assets/evidencias/e09-stage-view-build3.png) |
+| `Jenkinsfile` en el repositorio | E10 | [`Jenkinsfile`](../Jenkinsfile) |
+| Webhook de GitHub configurado y respondiendo | E11 | [Recent Deliveries](assets/evidencias/e11-webhook-github.png) |
+| Resultados de pruebas JUnit (30 pruebas) | E13 | Gráfica de tendencia en las capturas E9 y E14 |
+| Pipeline completo con SonarQube, disparado por el webhook | E14 | [Build #7](assets/evidencias/e14-stage-view-build7-sonarqube.png) |
+| Consola de Delivery y contenedores saludables | E15 | [Consola build #3](assets/evidencias/e15-consola-delivery-build3.png) |
+| Este manual | E16 | Este documento |
+
+### E9 y E12: Stage View del build #3
+
+El build #3 lo lanzó el webhook al fusionar el PR #83. Las 5 etapas
+(Checkout, Build, Test - Backend, Docker Build y Delivery) terminaron en verde,
+y la gráfica muestra las 30 pruebas aprobadas.
+
+![Stage View del build #3 con las 5 etapas en verde](assets/evidencias/e09-stage-view-build3.png)
+
+### E11: Webhook de GitHub
+
+Webhook del repositorio apuntando a
+`http://<IP_PUBLICA>/multibranch-webhook-trigger/invoke?token=...`, con la
+entrega de prueba (`ping`) respondida con éxito. Los builds #3 y #7 se
+dispararon solos al fusionar en `Develop`.
+
+![Recent Deliveries del webhook en GitHub](assets/evidencias/e11-webhook-github.png)
+
+### E14: Pipeline completo con SonarQube (build #7)
+
+El build #7 se disparó con el webhook al fusionar el PR #88 y pasó las 6 etapas.
+En el historial se ven los builds #5 y #6 en amarillo (`UNSTABLE`) por el error
+de Java 17 en SonarQube, que se corrigió en el PR #88 (ver *Problemas conocidos*).
+
+![Stage View del build #7 con las 6 etapas en verde](assets/evidencias/e14-stage-view-build7-sonarqube.png)
+
+### E15: Consola de Delivery
+
+Final de la consola del build #3: `docker compose up --wait` recrea backend y
+frontend con las imágenes del commit, los tres contenedores quedan `healthy` y
+el pipeline termina con `Delivery completado (SUCCESS)` y `Finished: SUCCESS`.
+
+![Consola de la etapa Delivery del build #3](assets/evidencias/e15-consola-delivery-build3.png)
 
 ## Problemas conocidos y solución
 
@@ -259,3 +293,4 @@ ocultando IP, tokens y contraseñas.
 | La app carga pero el login falla | Puerto 8000 cerrado o base de datos vacía | Abrir 8000 y crear el usuario (paso 9). |
 | El webhook no dispara Jenkins | Token distinto o Nginx sin recargar | Comparar el token del job y de GitHub; `sudo nginx -t`. |
 | Sin acceso a Jenkins desde la red de la universidad | Puerto 22 bloqueado por la red | Usar otra red (por ejemplo, datos móviles) para el túnel. |
+| Etapa SonarQube `UNSTABLE` con `Java 17 is not supported` | La imagen `sonar-scanner-cli:11` trae Java 17 y SonarQube Cloud exige Java 21 | Corregido en el PR #88: el scanner descarga el JRE soportado (la etapa tarda unos minutos más). |
