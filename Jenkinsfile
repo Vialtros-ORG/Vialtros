@@ -126,6 +126,41 @@ PY
             }
         }
 
+        stage('SonarQube') {
+            steps {
+                // Análisis de calidad en SonarQube Cloud. Es informativo: si falla
+                // o el Quality Gate no pasa, el build queda UNSTABLE pero continúa
+                // con Docker Build y Delivery.
+                catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE') {
+                    withCredentials([
+                        string(
+                            credentialsId: (env.SONAR_CREDENTIALS_ID ?: 'sonarcloud-token').trim(),
+                            variable: 'SONAR_TOKEN'
+                        )
+                    ]) {
+                        sh(
+                            label: 'SonarQube Cloud scan',
+                            script: '''
+                                set -eu
+                                docker run --rm \
+                                    --user "$(id -u):$(id -g)" \
+                                    -e SONAR_TOKEN \
+                                    -e SONAR_HOST_URL=https://sonarcloud.io \
+                                    -e SONAR_USER_HOME=/tmp/.sonar \
+                                    -v "$PWD:/usr/src" \
+                                    -w /usr/src \
+                                    sonarsource/sonar-scanner-cli:11 \
+                                    -Dsonar.branch.name="${BRANCH_NAME:-Develop}" \
+                                    -Dsonar.scanner.skipJreProvisioning=true \
+                                    -Dsonar.qualitygate.wait=true \
+                                    -Dsonar.qualitygate.timeout=300
+                            '''.stripIndent()
+                        )
+                    }
+                }
+            }
+        }
+
         stage('Docker Build') {
             steps {
                 script {
