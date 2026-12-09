@@ -89,12 +89,17 @@ repositorio ni en los argumentos del comando `docker build`.
 3. **Test - Backend** instala `requirements.lock` en un contenedor
    `python:3.14-slim`, ejecuta `python manage.py test` y publica
    `backend/test-reports/junit.xml` con el plugin JUnit.
-4. **Docker Build** construye las imágenes `vialtros-backend:<tag>` y
+4. **SonarQube** analiza el repositorio en SonarQube Cloud con la imagen
+   `sonarsource/sonar-scanner-cli:11` y espera el Quality Gate. Usa la
+   credencial Secret text `sonarcloud-token` (o la que indique
+   `SONAR_CREDENTIALS_ID`). Es informativa: si falla, el build queda
+   `UNSTABLE` y continúa.
+5. **Docker Build** construye las imágenes `vialtros-backend:<tag>` y
    `vialtros-frontend:<tag>` con el tag de 12 caracteres del commit. El
    frontend reutiliza desde la caché las capas compiladas en Build. Si el job
    usa un registro, `DOCKER_REGISTRY`, `DOCKER_IMAGE_NAMESPACE` y
    `DOCKER_CREDENTIALS_ID` permiten iniciar sesión solo durante esta etapa.
-5. **Delivery** se ejecuta automáticamente si las etapas anteriores pasan y
+6. **Delivery** se ejecuta automáticamente si las etapas anteriores pasan y
    la revisión pertenece a `Develop`. Ejecuta `docker compose up -d` con los
    dos tags de esa revisión, espera a que los servicios estén saludables y
    registra los IDs anteriores y actuales junto con `docker compose ps` en la
@@ -159,7 +164,7 @@ retención antes de que el almacenamiento del VPS se agote; no se ejecuta un
 ## Validar la ejecución
 
 En Jenkins, el stage view debe mostrar `Checkout`, `Build`, `Test - Backend`,
-`Docker Build` y `Delivery` para una ejecución de `Develop`. La consola de `Delivery` debe
+`SonarQube`, `Docker Build` y `Delivery` para una ejecución de `Develop`. La consola de `Delivery` debe
 mostrar los tags, IDs anterior y actual, `docker compose ps` con los tres
 servicios saludables y el mensaje `Delivery completado`. Para una rama de
 tarea, `Delivery` debe aparecer como omitido.

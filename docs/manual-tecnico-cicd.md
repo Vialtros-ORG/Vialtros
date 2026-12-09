@@ -53,7 +53,7 @@ La interfaz de Jenkins no está publicada en Internet: solo escucha en
 
 ```mermaid
 flowchart LR
-    A[1. Checkout] --> B[2. Build] --> C[3. Test - Backend] --> D[4. Docker Build] --> E[5. Delivery]
+    A[1. Checkout] --> B[2. Build] --> C[3. Test - Backend] --> S[SonarQube<br/>informativa] --> D[4. Docker Build] --> E[5. Delivery]
 ```
 
 | Etapa | Qué hace | Resultado |
@@ -61,6 +61,7 @@ flowchart LR
 | Checkout | `checkout scm` de la rama que disparó el build; guarda `GIT_COMMIT`. | Código fuente en el workspace. |
 | Build | `python -m compileall` del backend y `npm ci && npm run build` del frontend. | Aplicación compilada; falla si hay errores de sintaxis o de build. |
 | Test - Backend | Instala `requirements.lock` en `python:3.14-slim` y corre `python manage.py test`. | 30 pruebas y reporte `backend/test-reports/junit.xml`. |
+| SonarQube (extra) | `sonar-scanner` en contenedor contra SonarQube Cloud; espera el Quality Gate. | Análisis de calidad; si falla, el build queda `UNSTABLE` pero continúa. |
 | Docker Build | `docker build` de backend y frontend con tag del commit (12 caracteres). | Imágenes `vialtros-backend:<commit>` y `vialtros-frontend:<commit>`. |
 | Delivery | Solo en `Develop`: `docker compose up --detach --no-build --wait`. | Aplicación actualizada y servicios saludables. |
 
@@ -73,6 +74,7 @@ no cambia. Las ramas de tarea y los Pull Requests no ejecutan Delivery.
 | --- | --- |
 | `Jenkinsfile` (las 5 etapas) | Usuarios de Jenkins y sus permisos |
 | `docker-compose.yml`, Dockerfiles | Credencial *Secret file* `vialtros-env` con el `.env` de despliegue |
+| `sonar-project.properties` | Credencial *Secret text* `sonarcloud-token` |
 | `infra/jenkins/` (Dockerfile, compose y script de instalación) | Variables globales de Jenkins |
 | Esta documentación | Job Multibranch `vialtros` y su token de webhook |
 | | Webhook en GitHub y sitio de Nginx |
@@ -154,6 +156,12 @@ REACT_APP_WS_URL=ws://<IP_PUBLICA>:8000/ws
 Django exige cookies seguras. Súbelo en **Credentials → System → Global
 credentials → Add Credentials** como *Secret file* con ID `vialtros-env` y
 borra la copia del servidor.
+
+Para la etapa SonarQube, genera un token en SonarQube Cloud (**My Account →
+Security**) y guárdalo en **Credentials** como *Secret text* con ID
+`sonarcloud-token`. La organización (`vialtros-org`) y el proyecto
+(`Vialtros-ORG_Vialtros`) se leen de `sonar-project.properties`; en SonarQube
+Cloud debe estar desactivado **Automatic Analysis**.
 
 ### 6. Variables globales
 
