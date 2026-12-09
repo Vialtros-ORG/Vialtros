@@ -221,8 +221,8 @@ Django. Los detalles de componentes y límites están en
 | [docs/frontend.md](docs/frontend.md) | Páginas, componentes y servicios del frontend |
 | [docs/mapas.md](docs/mapas.md) | Configuración de Google Maps, Routes y Mapbox |
 | [docs/ci-checks.md](docs/ci-checks.md) | Workflows y validaciones automáticas |
-| [docs/jenkins-pipeline.md](docs/jenkins-pipeline.md) | Jenkinsfile, Build/Test y delivery automático en Develop |
-| [docs/jenkins-pipeline.md](docs/jenkins-pipeline.md) | Jenkinsfile, configuración del job y etapa Checkout |
+| [docs/manual-tecnico-cicd.md](docs/manual-tecnico-cicd.md) | Manual técnico del flujo CI/CD completo |
+| [docs/jenkins-pipeline.md](docs/jenkins-pipeline.md) | Jenkinsfile y sus 5 etapas |
 | [docs/jenkins-servidor-cloud.md](docs/jenkins-servidor-cloud.md) | Selección del proveedor y aprovisionamiento seguro de Jenkins |
 | [docs/despliegue.md](docs/despliegue.md) | Modos de ejecución y workflows de despliegue disponibles |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Ramas, commits, Pull Requests y revisión |

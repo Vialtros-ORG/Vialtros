@@ -1,5 +1,13 @@
 # Servidor cloud para Jenkins
 
+> **Servidor actual (diciembre de 2026):** AWS EC2 en `us-east-2`, tipo
+> `t3.medium` (2 vCPU, 4 GB RAM, 4 GB de swap), 30 GB de disco y Ubuntu 24.04,
+> instalado con [`infra/jenkins/bootstrap-ubuntu.sh`](../infra/jenkins/bootstrap-ubuntu.sh).
+> Reemplaza al VPS de Hostinger descrito abajo, al que el equipo dejó de tener
+> acceso. La configuración completa del flujo está en el
+> [manual técnico CI/CD](manual-tecnico-cicd.md). El resto de esta página se
+> conserva como registro del primer aprovisionamiento.
+
 Documentación de aprovisionamiento y operación para el ticket
 [#58](https://github.com/Vialtros-ORG/Vialtros/issues/58). El servidor se
 aprovisionó en Hostinger después de que OCI Always Free no ofreciera capacidad
