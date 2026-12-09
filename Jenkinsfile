@@ -151,7 +151,6 @@ PY
                                     -w /usr/src \
                                     sonarsource/sonar-scanner-cli:11 \
                                     -Dsonar.branch.name="${BRANCH_NAME:-Develop}" \
-                                    -Dsonar.scanner.skipJreProvisioning=true \
                                     -Dsonar.qualitygate.wait=true \
                                     -Dsonar.qualitygate.timeout=300
                             '''.stripIndent()
