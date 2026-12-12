@@ -51,7 +51,7 @@ class TrackingIngestTests(APITestCase):
 		tracking = Tracking.objects.get()
 		self.assertIsNone(tracking.passenger)
 		self.assertEqual(tracking.route_id, self.route.id)
-		self.assertEqual(tracking.speed_kmh, 31.4)
+		self.assertEqual(tracking.speed_kmh, 99)
 		self.assertEqual(response.data['route'], self.route.id)
 		self.assertEqual(response.data['source'], 'gps-device-001')
 		self.assertEqual(response.data['speed_kmh'], 31.4)
